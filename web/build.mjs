@@ -1,0 +1,23 @@
+// 앱 화면(assets)을 그대로 웹 배포본 web/dist 로 만든다: node web/build.mjs [공개 주소]
+// 주소를 주면 공유 미리보기(OG)에 절대 주소가 들어간다. 예: node web/build.mjs https://signjubo.example
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url)), src = path.join(here, '../app/src/main/assets'), out = path.join(here, 'dist'), url = (process.argv[2] || '').replace(/\/$/, '');
+fs.rmSync(out, { recursive: true, force: true }); fs.cpSync(src, out, { recursive: true }); fs.cpSync(path.join(here, 'extra'), out, { recursive: true });
+const list = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? list(path.join(d, e.name)) : [path.relative(out, path.join(d, e.name)).replace(/\\/g, '/')]);
+const desc = 'Take a photo of your building and see a real 3D sign on it, sized from the photo. Get DXF, PDF and 3D files for your sign shop. Free.', title = 'SignJubo: see your sign on your building';
+let h = fs.readFileSync(path.join(out, 'index.html'), 'utf8').replace('<title>SignJubo</title>', `<title>${title}</title>`).replace('<!--web-->', `<meta name="description" content="${desc}">
+<meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}">
+<meta property="og:image" content="${url ? url + '/' : ''}og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">${url ? `\n<meta property="og:url" content="${url}/"><link rel="canonical" href="${url}/">` : ''}
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#ffffff">`)
+  .replace('</body>', `<script>if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>\n</body>`);
+fs.writeFileSync(path.join(out, 'index.html'), h);
+const files = list(out).filter(f => f !== 'sw.js'), hash = crypto.createHash('sha1'); for (const f of files) hash.update(f).update(fs.readFileSync(path.join(out, f)));
+const core = files.filter(f => /^(index\.html|app\.css|js\/|vendor\/.*\.js|sample\/|thumbs\/|icon|manifest)/.test(f) || (/^fonts\/.*\.ttf$/.test(f) && !/BlackHan|DoHyeon|Jua|BagelFat|SongMyung|NanumPen/.test(f))); // 용량이 큰 한글 글꼴만 쓸 때 저장
+fs.writeFileSync(path.join(out, 'sw.js'), `// 두 번째부터는 인터넷 없이도 열린다
+const V='signjubo-${hash.digest('hex').slice(0, 10)}',CORE=${JSON.stringify(['./', ...core.filter(f => f !== 'index.html')])};
+self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('signjubo-')&&n!==V).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
+e.respondWith(caches.open(V).then(async c=>{const key=e.request.mode==='navigate'?'./':e.request;const m=await c.match(key);if(m)return m;const r=await fetch(e.request);if(r.ok&&r.status===200)c.put(key,r.clone());return r;}));});
+`);
+console.log('web/dist', files.length + 1, 'files', (files.reduce((s, f) => s + fs.statSync(path.join(out, f)).size, 0) / 1e6).toFixed(1) + ' MB');

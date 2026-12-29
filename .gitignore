@@ -1,0 +1,11 @@
+build/
+.gradle/
+local.properties
+*.keystore
+test/out/
+web/dist/
+.kotlin/
+경쟁앱-조사와-전략.md
+out/
+*.apk
+*.jks

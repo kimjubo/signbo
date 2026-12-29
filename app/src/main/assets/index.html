@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:">
+<title>SignJubo</title>
+<!--web-->
+<link rel="stylesheet" href="app.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<main id="home" class="screen">
+  <div class="hero"><img src="sample/hero.jpg" alt="A 3D sign with dimensions on a photo of a storefront" width="1240" height="1100"></div>
+  <div class="homebody">
+    <h1 data-t>Snap a building.<br>See your sign on it.</h1>
+    <p class="lead" data-t>Sized from your photo. Ready for a sign shop to build.</p>
+    <button class="btn primary" data-act="camera" data-t>Take a photo</button>
+    <div class="row2"><button class="btn" data-act="gallery" data-t>Choose a photo</button><button class="btn" data-act="sample" data-t>Try the sample</button></div>
+    <p class="note" style="margin-top:12px" data-t>Your photos stay on this device.</p>
+    <ol class="how"><li><img src="sample/how-1.jpg" alt="" width="760" height="590" loading="lazy"><p><b>1</b><span data-t>Snap your storefront</span></p></li><li><img src="sample/how-2.jpg" alt="" width="760" height="590" loading="lazy"><p><b>2</b><span data-t>See your sign on it</span></p></li><li><img src="sample/how-3.jpg" alt="" width="760" height="590" loading="lazy"><p><b>3</b><span data-t>Send the files to a sign shop</span></p></li><li><img src="sample/how-4.jpg" alt="" width="760" height="590" loading="lazy"><p><b>4</b><span data-t>They build it and put it up</span></p></li></ol>
+    <section id="recent" hidden><h2 data-t>Your signs</h2><div id="projects"></div></section>
+    <footer><button class="link" data-act="guide" data-t>Sign guide</button><span class="grow"></span><div class="pref"><button data-pref="unit" data-v="m">mm</button><button data-pref="unit" data-v="ft">ft</button></div><div class="pref"><button data-pref="lang" data-v="en">English</button><button data-pref="lang" data-v="ko">한국어</button></div></footer>
+  </div>
+</main>
+<main id="fit" class="screen" hidden>
+  <header class="bar"><button class="ico" data-act="home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 data-t>Match the wall</h2><button class="txt" data-act="auto" data-t>Auto-fit</button></header>
+  <div class="canvaswrap" id="fitwrap"><img id="fitimg" alt=""><svg id="fitsvg"></svg><canvas id="loupe" width="220" height="220" hidden></canvas></div>
+  <div class="panel">
+    <p id="fitmsg" class="msg"></p>
+    <div class="measure"><label><span data-t>Storefront width</span><span class="num"><input id="knownw" inputmode="decimal" autocomplete="off"><i class="unit">m</i></span></label><label><span data-t>Camera height</span><span class="num"><input id="camh" inputmode="decimal" autocomplete="off"><i class="unit">m</i></span></label></div>
+    <button class="btn primary" data-act="tosign" data-t>Put up the sign</button>
+  </div>
+</main>
+<main id="edit" class="screen" hidden>
+  <header class="bar"><button class="ico" data-act="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="ico" data-act="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-3" transform="translate(0 -3)"/></svg></button><span class="grow"></span><button class="txt" data-act="photo" data-t>Save photo</button><button class="btn small primary" data-act="maker" data-t>Get shop files</button></header>
+  <div class="canvaswrap" id="stagewrap"><canvas id="stage"></canvas><svg id="dims"></svg>
+    <div class="float left seg" role="group" aria-label="View"><button data-view="photo" aria-pressed="true" data-t>Photo</button><button data-view="3d" aria-pressed="false">3D</button></div>
+    <div class="float right seg" role="group" aria-label="Day or night"><button data-night="0" aria-pressed="true" data-t>Day</button><button data-night="1" aria-pressed="false" data-t>Night</button></div>
+  </div>
+  <nav class="tabs" role="tablist"><button data-tab="style" data-t>Style</button><button data-tab="text" data-t>Text</button><button data-tab="logo" data-t>Logo</button><button data-tab="light" data-t>Light</button><button data-tab="color" data-t>Color</button><button data-tab="size" data-t>Size</button></nav>
+  <div class="panel tabpanel" id="tab"></div>
+</main>
+<main id="maker" class="screen" hidden>
+  <header class="bar"><button class="ico" data-act="toedit" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 data-t>Files for the sign shop</h2></header>
+  <div class="scroll" id="makerbody"></div>
+  <div class="panel"><div class="price"><span data-t>Complete file set</span><b id="price"></b></div><button class="btn primary" data-act="buy" id="buy"></button></div>
+</main>
+<main id="guide" class="screen" hidden>
+  <header class="bar"><button class="ico" data-act="guideback" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 data-t>Sign guide</h2></header>
+  <div class="scroll" id="guidebody"></div>
+</main>
+<div id="busy" hidden><div class="spin"></div><p></p></div>
+<div id="toast" role="status"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

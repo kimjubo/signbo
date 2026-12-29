@@ -1,0 +1,1 @@
+param($o,[string[]]$f) Add-Type -AssemblyName System.Drawing; $b=[Drawing.Bitmap]::new(432*$f.Count,960); $g=[Drawing.Graphics]::FromImage($b); $g.InterpolationMode='HighQualityBicubic'; $i=0; foreach($x in $f){$m=[Drawing.Image]::FromFile($x);$g.DrawImage($m,432*$i,0,428,951);$m.Dispose();$i++}; $b.Save($o)

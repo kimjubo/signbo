@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">SignJubo</string>
+    <string name="save">Save to phone</string>
+    <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#16191B</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/paper</item>
+    </style>
+    <color name="paper">#FFFFFF</color>
+    <color name="tape">#FFC800</color>
+</resources>
