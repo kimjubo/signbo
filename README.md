@@ -2,7 +2,7 @@
 
 Take a photo of a building, see a real 3D sign on it at real size, and get the files a sign shop needs.
 
-**Try it: https://kimjubo.github.io/signjubo/** (free, no sign-up, works on phones and computers)
+**Try it: https://kimjubo.github.io/signbo/** (free, no sign-up, works on phones and computers)
 
 ![1. Snap your storefront. 2. See your sign on it. 3. Send the files to a sign shop. 4. They build it and put it up.](docs/how-it-works.png)
 
