@@ -48,7 +48,7 @@ export class Stage {
     const d = Math.max(W * .56 / Math.tan(21 * Math.PI / 180) / Math.min(a, 1.4), 4);
     this.orbit.target.set(cx + ((this.focus?.x ?? cx) - cx) * .3, y, 0); this.free.position.set(this.orbit.target.x + d * .5, this.orbit.target.y - d * .06, d * .82); this.orbit.minDistance = .8; this.orbit.maxDistance = d * 3; this.free.lookAt(this.orbit.target); this.free.updateMatrixWorld();
   }
-  setSign(g) { if (this.sign) { this.scene.remove(this.sign); this.sign.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose(); } }); } this.sign = g; if (g) this.scene.add(g); this.draw(); }
+  setSign(g) { if (this.sign) { this.scene.remove(this.sign); this.sign.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose(); } }); } this.sign = g; this.box = null; if (g) this.scene.add(g); this.draw(); }
   setNight(n) { this.tint ??= { value: new THREE.Vector3() }; this.tint.value.copy(n ? NIGHT : DAY); this.sun.intensity = n ? .12 : 2.2; this.scene.environmentIntensity = n ? .1 : .75; this.scene.background.set(n ? '#14181c' : '#c9ced1'); if (this.shade) this.shade.material.opacity = n ? .05 : .42; }
   setView(v, animate = true) {
     if (v === this.view && this.mix === (v === 'photo' ? 0 : 1)) return; this.view = v; if (v === '3d') this.resetFree();
@@ -57,9 +57,15 @@ export class Stage {
   }
   // 사진 px → 화면 px
   photoFit(W = this.vw, H = this.vh) { const s = Math.min(W / this.iw, H / this.ih) * this.zoom; return { s, ox: (W - this.iw * s) / 2 + this.pan[0], oy: (H - this.ih * s) / 2 + this.pan[1] }; }
+  // 가까운 한계를 간판 거리에 맞춘다. 너무 가까우면 먼 간판에서 앞면과 테두리의 앞뒤가 뒤섞여 찢어져 보인다
+  nearFor(inv) {
+    if (!this.sign) return .05; const b = this.box ??= new THREE.Box3().setFromObject(this.sign), v = new THREE.Vector3(); let d = 1e9;
+    for (let i = 0; i < 8; i++) d = Math.min(d, -v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(inv).z);
+    return Math.max(.05, Math.min(40, d * .5));
+  }
   photoCamera(W, H, fit) {
-    const c = this.cal, { s, ox, oy } = fit, n = .05, f = 400, m = new THREE.Matrix4(), p = new THREE.Matrix4();
-    m.set(c.r1[0], -c.r1[1], -c.r1[2], 0, c.r2[0], -c.r2[1], -c.r2[2], c.h, c.r3[0], -c.r3[1], -c.r3[2], c.D, 0, 0, 0, 1);
+    const c = this.cal, { s, ox, oy } = fit, f = 400, m = new THREE.Matrix4(), p = new THREE.Matrix4();
+    m.set(c.r1[0], -c.r1[1], -c.r1[2], 0, c.r2[0], -c.r2[1], -c.r2[2], c.h, c.r3[0], -c.r3[1], -c.r3[2], c.D, 0, 0, 0, 1); const n = this.nearFor(m.clone().invert());
     p.set(2 * s * c.f / W, 0, -(2 * (s * c.cx + ox) / W - 1), 0, 0, 2 * s * c.f / H, -(1 - 2 * (s * c.cy + oy) / H), 0, 0, 0, -(f + n) / (f - n), -2 * f * n / (f - n), 0, 0, -1, 0);
     return { m, p };
   }
@@ -68,6 +74,7 @@ export class Stage {
   draw() { if (!this.cal || !this.vw || this.q) return; this.q = requestAnimationFrame(() => { this.q = 0; this.render(); }); }
   render() {
     const W = this.vw, H = this.vh, fit = this.photoFit(), a = this.photoCamera(W, H, fit); this.free.updateMatrixWorld();
+    if (this.mix > 0) { this.free.near = Math.min(this.nearFor(this.free.matrixWorldInverse.copy(this.free.matrixWorld).invert()), Math.max(.05, this.free.position.z * .5)); this.free.updateProjectionMatrix(); }
     if (this.mix > 0) {
       const P = [new THREE.Vector3(), new THREE.Vector3()], Q = [new THREE.Quaternion(), new THREE.Quaternion()], S = new THREE.Vector3();
       a.m.decompose(P[0], Q[0], S); this.free.matrixWorld.decompose(P[1], Q[1], S);

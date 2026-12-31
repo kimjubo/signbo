@@ -1,6 +1,6 @@
 // 윤곽선 → 3D 간판 (단위 m, 벽면이 z=0). 종류·조명·설치 방식의 이름과 규격은 README '간판 용어와 근거' 참고
 import * as THREE from 'three';
-import { toShape, scalePolys, centerlines } from './art.js';
+import { toShape, scalePolys, centerlines, rimPolys } from './art.js';
 
 const IN = .0254;
 // board: 판이 있는 간판 / lights, mounts: 고를 수 있는 것(첫 번째가 기본)
@@ -127,9 +127,11 @@ export function buildSign(s, art, night, { forExport = false, wall = null } = {}
     if (glow) { m.emissive.copy(glowColor(tex ? '#ffffff' : c)); m.emissiveMap = tex; m.emissiveIntensity = k; m.metalness = 0; } faces.set(id, m); return m;
   };
   const uvFix = geo => { if (!tex) return; const p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, art.tex.u(p.getX(i) / aw), art.tex.v(p.getY(i) / aw)); };
-  const letters = (depth, glow, to, z, mat2 = side) => { const L = new THREE.Group(); L.name = 'letters'; L.position.z = z; const thin = Math.min(.004, depth * .2, aw * .004); for (const p of polys) { const geo = extrude(toShape(p), depth, thin); uvFix(geo); add(geo, [face(colorOf(p, s), glow), mat2], 0, '', L); } to.add(L); return L; };
+  const letters = (depth, glow, to, z, mat2 = side) => { const L = new THREE.Group(); L.name = 'letters'; L.position.z = z; const thin = K.trim ? 0 : Math.min(.004, depth * .2, aw * .004, thinW() * .12); // 트림캡이 덮는 앞면은 모서리를 깎지 않는다
+    for (const p of polys) { const geo = extrude(toShape(p), depth, thin); uvFix(geo); add(geo, [face(colorOf(p, s), glow), mat2], 0, '', L); } to.add(L); return L; };
   const lines = () => (centerlines(art) || []).map(l => ({ ...l, pts: l.pts.map(p => [p[0] * aw, p[1] * aw]) }));
   const strokeW = () => (centerlines(art), art.stroke || .02) * aw;
+  const thinW = () => (centerlines(art), art.thin || .02) * aw;
   const tubes = (to, z, colorFor, r) => {
     const src = s.kind === 'neon' && s.tube === 'outline' ? polys.flatMap(p => [p.outer, ...p.holes].map(pts => ({ pts, closed: true, poly: p }))) : lines(), M = new Map();
     for (const l of src) {
@@ -164,7 +166,11 @@ export function buildSign(s, art, night, { forExport = false, wall = null } = {}
     }
   } else if (!K.board) {
     letters(s.depth, on(['face', 'both']), g, z0);
-    if (K.trim && aw > .2) { const tm = std('trim cap', s.trimColor || s.sideColor, 'gloss'), lip = Math.min(.0065, strokeW() * .16); for (const p of polys) for (const l of loopsOf(p)) add(sweep(l, true, [[-lip, s.depth - .004], [-lip, s.depth + .0015], [.0015, s.depth + .0015], [.0015, s.depth - .025], [0, s.depth - .025]]), tm, z0, 'trim cap'); }
+    if (K.trim && aw > .2) {
+      const tm = std('trim cap', s.trimColor || s.sideColor, 'gloss'), lip = Math.min(.0065, strokeW() * .16, thinW() * .3); // 가장 가는 획에도 앞면이 남게
+      const rims = art.rims?.k === lip / aw ? art.rims.v : (art.rims = { k: lip / aw, v: art.polys.map(p => rimPolys(p, lip / aw)) }).v;
+      polys.forEach((p, i) => { for (const q of scalePolys(rims[i], aw)) add(extrude(toShape(q), .0055, 0), tm, z0 + s.depth - .004, 'trim cap'); for (const l of loopsOf(p)) add(sweep(l, true, [[0, s.depth + .0015], [.0015, s.depth + .0015], [.0015, s.depth - .025], [0, s.depth - .025]]), tm, z0, 'trim cap'); });
+    }
   } else if (s.kind === 'cabinet' || s.kind === 'pushthru' || s.kind === 'panel') {
     const through = s.kind === 'pushthru', b = add(extrude(boardShape(s), s.depth, .003), [boardMat(on(['face']) && !through), side], 0, 'board'); void b;
     if (art.photo) add(photoFace(), face('#ffffff', on(['face'])), s.depth + .002, 'face');

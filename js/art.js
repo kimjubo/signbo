@@ -139,7 +139,7 @@ export function centerlines(art) {
   for (const [i, l] of N) if (l.length === 2 && !used.has(E(i, l[0]))) { const p = walk(i, l[0]); paths.push(p); }
   const deg = i => N.get(i).length; paths = paths.filter(p => { const s = deg(p[0]), e = deg(p.at(-1)); if ((s === 1) === (e === 1)) return true; const J = s === 1 ? p.at(-1) : p[0]; return p.length > D[J] * 1.35; }); // 모서리로 뻗은 잔가지 제거
   for (let go = true; go;) { go = false; const at = new Map(); for (const p of paths) if (p[0] !== p.at(-1)) for (const e of [p[0], p.at(-1)]) at.set(e, [...(at.get(e) || []), p]); for (const [e, l] of at) if (l.length === 2 && l[0] !== l[1]) { const A = l[0].at(-1) === e ? l[0] : [...l[0]].reverse(), B = l[1][0] === e ? l[1] : [...l[1]].reverse(); paths = paths.filter(p => p !== l[0] && p !== l[1]); paths.push([...A, ...B.slice(1)]); go = true; break; } }
-  const R = live.map(i => D[i]).sort((p, q) => p - q); art.stroke = 2 * (R[R.length >> 1] || 1) / k;
+  const R = live.map(i => D[i]).sort((p, q) => p - q); art.stroke = 2 * (R[R.length >> 1] || 1) / k; art.thin = 2 * (R[R.length * .1 | 0] || 1) / k;
   const inP = (x, y, l) => { let r = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) if ((l[i][1] > y) !== (l[j][1] > y) && x < (l[j][0] - l[i][0]) * (y - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) r = !r; return r; };
   const lines = paths.filter(p => p.length > 3).map(p => {
     const closed = p[0] === p.at(-1); let q = p.map(i => [i % W, i / W | 0]); if (closed) q.pop();
@@ -197,8 +197,22 @@ export function traceMask(d, W, H, cut, eps = .55) {
     for (let i = 0; i < n; i++) m[i] = Math.min(1, dist(i) / 110);
   }
   const g = blur(m, W, H), at = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? 0 : g[y * W + x];
-  // 마칭 스퀘어
-  const next = new Map(), key = (x, y, e) => ((y + 1) * (W + 2) + x + 1) * 2 + e, pt = new Map(), T = .5;
+  const loops = march(at, W, H, .5, 8);
+  const area = l => { let a = 0; for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += l[j][0] * l[i][1] - l[i][0] * l[j][1]; return a / 2; };
+  const min = n * .00006, L2 = loops.map(l => ({ l: simplify(l, eps), a: area(l) })).filter(o => Math.abs(o.a) > min && o.l.length > 2).sort((p, q) => Math.abs(q.a) - Math.abs(p.a)).slice(0, 400);
+  if (!L2.length) return null;
+  const inside = (p, l) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) if ((l[i][1] > p[1]) !== (l[j][1] > p[1]) && p[0] < (l[j][0] - l[i][0]) * (p[1] - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) c = !c; return c; };
+  const polys = [];
+  L2.forEach((o, i) => {
+    let par = null, depth = 0; for (let j = 0; j < i; j++) if (inside(o.l[0], L2[j].l)) { depth++; par = L2[j]; }
+    const flip = o.l.map(([x, y]) => [x + .5, H - y - .5]);
+    if (depth % 2 === 0) polys.push(o.poly = { outer: flip, holes: [], color: '#ffffff' }); else par?.poly?.holes.push(flip);
+  });
+  return polys;
+}
+// 마칭 스퀘어: 격자 값이 T 를 넘는 곳의 테두리 고리들. 안쪽이 진행 방향 왼쪽
+function march(at, W, H, T, least) {
+  const next = new Map(), key = (x, y, e) => ((y + 1) * (W + 2) + x + 1) * 2 + e, pt = new Map();
   const ip = (a, b) => (T - a) / (b - a);
   for (let y = -1; y < H; y++) for (let x = -1; x < W; x++) {
     const a = at(x, y), b = at(x + 1, y), c = at(x + 1, y + 1), e = at(x, y + 1), code = (a > T ? 8 : 0) | (b > T ? 4 : 0) | (c > T ? 2 : 0) | (e > T ? 1 : 0);
@@ -214,18 +228,31 @@ export function traceMask(d, W, H, cut, eps = .55) {
     }
   }
   const loops = [];
-  while (next.size) { const [s] = next.keys(), l = []; let k = s; while (next.has(k)) { l.push(pt.get(k)); const q = next.get(k); next.delete(k); k = q; } if (l.length > 8) loops.push(l); }
-  const area = l => { let a = 0; for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += l[j][0] * l[i][1] - l[i][0] * l[j][1]; return a / 2; };
-  const min = n * .00006, L2 = loops.map(l => ({ l: simplify(l, eps), a: area(l) })).filter(o => Math.abs(o.a) > min && o.l.length > 2).sort((p, q) => Math.abs(q.a) - Math.abs(p.a)).slice(0, 400);
-  if (!L2.length) return null;
-  const inside = (p, l) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) if ((l[i][1] > p[1]) !== (l[j][1] > p[1]) && p[0] < (l[j][0] - l[i][0]) * (p[1] - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) c = !c; return c; };
-  const polys = [];
-  L2.forEach((o, i) => {
-    let par = null, depth = 0; for (let j = 0; j < i; j++) if (inside(o.l[0], L2[j].l)) { depth++; par = L2[j]; }
-    const flip = o.l.map(([x, y]) => [x + .5, H - y - .5]);
-    if (depth % 2 === 0) polys.push(o.poly = { outer: flip, holes: [], color: '#ffffff' }); else par?.poly?.holes.push(flip);
-  });
-  return polys;
+  while (next.size) { const [s] = next.keys(), l = []; let k = s; while (next.has(k)) { l.push(pt.get(k)); const q = next.get(k); next.delete(k); k = q; } if (l.length > least) loops.push(l); }
+  return loops;
+}
+// 윤곽선을 안쪽으로 d 만큼 들인 모양. 가는 획·촘촘한 점에서도 선이 꼬이지 않게, 변까지의 거리를 재서 다시 그린다
+export function insetPoly(p, d) {
+  const b = bboxOf([p]), loops = [p.outer, ...p.holes], st = Math.max(d / 3, Math.max(b[2] - b[0], b[3] - b[1]) / 480), X0 = b[0] - 2 * st, Y0 = b[1] - 2 * st, W = Math.ceil((b[2] - b[0]) / st) + 5, H = Math.ceil((b[3] - b[1]) / st) + 5, far = d + 2 * st, D = new Float32Array(W * H).fill(far), cross = Array.from({ length: H }, () => []);
+  for (const l of loops) for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+    const [ax, ay] = l[j], [bx, by] = l[i], dx = bx - ax, dy = by - ay, q = dx * dx + dy * dy || 1e-12, lo = (v, o) => Math.max(0, Math.floor((v - far - o) / st)), hi = (v, o, n) => Math.min(n - 1, Math.ceil((v + far - o) / st));
+    for (let y = lo(Math.min(ay, by), Y0), y1 = hi(Math.max(ay, by), Y0, H); y <= y1; y++) {
+      const py = Y0 + y * st; if ((ay > py) !== (by > py)) cross[y].push(ax + (py - ay) / dy * dx);
+      for (let x = lo(Math.min(ax, bx), X0), x1 = hi(Math.max(ax, bx), X0, W); x <= x1; x++) { const px = X0 + x * st, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / q)), e = Math.hypot(px - ax - t * dx, py - ay - t * dy); if (e < D[y * W + x]) D[y * W + x] = e; }
+    }
+  }
+  for (let y = 0; y < H; y++) { const c = cross[y].sort((m, n) => m - n); for (let x = 0, k = 0; x < W; x++) { while (k < c.length && c[k] <= X0 + x * st) k++; if (!(k & 1)) D[y * W + x] *= -1; } }
+  const area = l => { let a = 0; for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += l[j][0] * l[i][1] - l[i][0] * l[j][1]; return Math.abs(a / 2); };
+  const L = march((x, y) => x < 0 || y < 0 || x >= W || y >= H ? -far : D[y * W + x], W, H, d, 3).map(l => simplify(l, .05)).filter(l => l.length > 2 && area(l) > 1).sort((m, n) => area(n) - area(m)).map(l => l.map(([x, y]) => [X0 + x * st, Y0 + y * st])), out = [], at = [];
+  L.forEach((l, i) => { let par = -1, n = 0; for (let j = 0; j < i; j++) if (inLoop(l[0], L[j])) { n++; par = j; } if (n % 2) at[par]?.holes.push(l); else out.push(at[i] = { outer: l, holes: [] }); });
+  return out;
+}
+const inLoop = (p, l) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) if ((l[i][1] > p[1]) !== (l[j][1] > p[1]) && p[0] < (l[j][0] - l[i][0]) * (p[1] - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) c = !c; return c; };
+// 테두리 띠: 원래 모양에서 안으로 들인 모양을 뺀 나머지
+export function rimPolys(p, d) {
+  const I = insetPoly(p, d), hs = I.flatMap(q => q.holes), own = hs.map(() => []), rest = [];
+  for (const h of p.holes) { let k = -1; hs.forEach((o, i) => { if (inLoop(h[0], o)) k = i; }); (k < 0 ? rest : own[k]).push(h); }
+  return [{ outer: p.outer, holes: [...rest, ...I.map(q => q.outer)] }, ...hs.map((o, i) => ({ outer: o, holes: own[i] }))];
 }
 function blur(m, W, H) { const o = new Float32Array(m.length); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0, k = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const w = (2 - Math.abs(i)) * (2 - Math.abs(j)); s += m[Y * W + X] * w; k += w; } o[y * W + x] = s / k; } return o; }
 function simplify(pts, eps) {
@@ -241,7 +268,7 @@ export async function buildArt(c) {
   if (!a.polys.length) return null;
   const b = bboxOf(a.polys), w = b[2] - b[0], h = b[3] - b[1]; if (!(w > 0 && h > 0)) return null;
   const s = 1 / w, tx = -(b[0] + b[2]) / 2 * s, ty = -(b[1] + b[3]) / 2 * s;
-  const art = { polys: move(a.polys, tx, ty, s), aspect: w / h, photo: a.photo, fallback: a.fallback };
+  const art = { polys: move(a.polys, tx, ty, s), aspect: w / h, photo: a.photo, fallback: a.fallback, tall: c.type !== 'file' && HAN.test((c.main + (c.sub || '')).normalize('NFC')) };
   if (a.tex) art.tex = { canvas: a.tex.canvas, u: x => (x - tx) / s / a.tex.w, v: y => (y - ty) / s / a.tex.h };
   return art;
 }
