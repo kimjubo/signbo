@@ -279,7 +279,7 @@ const guess = n => ({ svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg',
 window.onNative = { // 안드로이드가 부른다
   photo: m => work(T('Finding the wall'), async () => openPhoto(await (await fetch(m.url)).blob(), m)),
   logo: async m => useLogo(await (await fetch(m.url)).blob(), m.name, m.mime), message: toast,
-  back: () => { if (!$('#busy').hidden) return true; if (screen === 'maker') show('edit'); else if (screen === 'guide') show(guideFrom); else if (screen === 'edit') act.back(); else if (screen === 'fit') show('home'); else return false; return true; },
+  back: () => { if (!$('#busy').hidden) return true; if ($('#send').open) { $('#send').close(); return true; } if (screen === 'maker') show('edit'); else if (screen === 'guide') show(guideFrom); else if (screen === 'edit') act.back(); else if (screen === 'fit') show('home'); else return false; return true; },
 };
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode(...u8.subarray(i, i + 32768)); return btoa(s); }, bin = u => Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0));
 const claudeSave = window.claude?.use?.('downloads').catch(() => null); // claude.ai 미리보기 페이지에서만 쓰는 저장 방법
@@ -294,6 +294,28 @@ async function openMaker() {
     $('#makerbody').innerHTML = `<img class="shot" src="${shot}" alt="${T('Composite photo')}"><div><h2>${esc(nameOf(P.sign))}</h2>` + (P.cal.basis === 'known' ? '' : `<p class="note warn">${T(P.cal.basis === 'ground' ? 'Sizes come from the photo. The sign shop must measure on site before building.' : "The ground wasn't visible, so sizes are placeholders. Enter your storefront width before sending.")}</p>`) + (w.length ? `<p class="note warn" style="margin-top:10px">${w.join(' ')} ${law()}</p>` : '') +
       `<h2>${T('Specs')}</h2><table class="spec">${F.specRows(P.sign, fab, P.cal, art).map(r => `<tr><td>${esc(r[0]).replace(' x ', ' × ')}</td><td>${esc(r[1]).replace(' x ', ' × ').replace('m2', 'm²')}</td></tr>`).join('')}</table><h2>${T("What's inside")}</h2><ul class="files">${li('drawing.pdf', 'Dimensions and specs, A3')}${fab.faces.length || fab.board || fab.tubes.length ? li('cut.dxf', 'CNC and laser, true size in mm') + li('cut.svg', 'For Illustrator') : ''}${li('model.glb', '3D model, true size')}${li('specs.csv', 'Table for quotes')}${li('preview.jpg', 'How it looks installed')}${P.sign.content.type === 'file' ? li(T('Original logo'), 'Your file as uploaded') : ''}</ul></div>`;
     $('#price').textContent = money(PRICE.makerPack); $('#buy').textContent = PRICE.makerPack ? T('Pay {0} and make the files', money(PRICE.makerPack)) : T('Make the files'); show('maker'); $('#makerbody').scrollTop = 0; });
+}
+// ---------- 받기 / 메일에 첨부 ----------
+let ready = null; // 방금 만든 파일 한 벌
+const zipName = () => `${ready.name}-sign-files.zip`, MIME = { pdf: 'application/pdf', svg: 'image/svg+xml', csv: 'text/csv', jpg: 'image/jpeg' };
+const mailText = () => [T('Sign files: {0}', ready.name), [T('The sign files are attached.'), `${pack.fab.W.toFixed(0)} x ${pack.fab.H.toFixed(0)} mm`, P.cal.basis === 'known' ? '' : T('Sizes come from a photo. Please measure on site before building.')].filter(Boolean).join('\n')];
+async function savePack() {
+  if (native) native.save(zipName(), 'application/zip', b64(ready.zip)); else await deliver(zipName(), 'application/zip', ready.zip, T('Sign shop files'));
+  $('#send').close();
+}
+async function mailPack() {
+  const [subject, body] = mailText();
+  if (native) { native.mail(zipName(), 'application/zip', b64(ready.zip), subject, body); $('#send').close(); return; }
+  if (touch && navigator.canShare) { // 폰 브라우저: 공유 창에서 메일 앱을 고르면 첨부된 채로 열린다. zip 을 막는 브라우저면 보낼 수 있는 파일만
+    const one = [new File([ready.zip], zipName(), { type: 'application/zip' })], some = ready.files.filter(f => MIME[f[0].split('.').pop()]).map(f => new File([f[1]], `${ready.name}-${f[0]}`, { type: MIME[f[0].split('.').pop()] }));
+    const files = [one, some].find(l => l.length && navigator.canShare({ files: l }));
+    if (files) { try { await navigator.share({ files, title: subject, text: body }); $('#send').close(); if (files === some) toast(T('This browser only attaches the drawing, SVG, spec table and photo. Download the files to send DXF and 3D too.')); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  }
+  // 컴퓨터 브라우저는 웹 페이지가 메일에 파일을 직접 붙일 수 없다: 파일을 받아 두고 메일 쓰기 창을 열어 준다
+  await deliver(zipName(), 'application/zip', ready.zip, T('Sign shop files'));
+  const s = encodeURIComponent(subject), b = encodeURIComponent(body), a = (n, u, t) => `<a class="btn" href="${esc(u)}"${t ? ' target="_blank" rel="noopener"' : ''}>${n}</a>`;
+  $('#sendmail').innerHTML = `<p>${T('{0} is in your downloads. Open your email and drag the file in.', `<b>${esc(zipName())}</b>`)}</p><div class="via">${a('Gmail', `https://mail.google.com/mail/?view=cm&fs=1&su=${s}&body=${b}`, 1)}${a('Outlook', `https://outlook.live.com/mail/0/deeplink/compose?subject=${s}&body=${b}`, 1)}${a(T('Mail app'), `mailto:?subject=${s}&body=${b}`)}</div>`;
+  $('#sendmail').hidden = false; $('#sendmail').scrollIntoView({ block: 'nearest' });
 }
 // 0달러면 바로 통과. 값을 매길 때 앱은 Play Billing, 웹은 결제 서비스를 여기에 붙인다. (Play 는 0원 상품을 못 만든다)
 async function purchase(price) { if (price === 0) return true; toast(T("Payments aren't ready yet.")); return false; }
@@ -312,7 +334,8 @@ const act = {
   undo: () => { const j = undo.pop(); if (!j) return toast(T('Nothing to undo.')); P.sign = JSON.parse(j); refresh().then(renderTab); },
   rec: () => change(s => { s.auto = true; }, { resize: true }), logo: async () => { if (native) return native.pickLogo(); const f = await pick('.svg,.png,.jpg,.jpeg,.webp'); if (f) useLogo(f, f.name, f.type || guess(f.name)); },
   photo: () => art && deliver(`${nameOf(P.sign)}.jpg`, 'image/jpeg', stage.snapshot(2400), T('Sign photo')), maker: openMaker,
-  buy: async () => { if (await purchase(PRICE.makerPack)) await work(T('Making drawings and the 3D model'), async () => { const p = await buildPack(); deliver(`${p.name}-sign-files.zip`, 'application/zip', p.zip, T('Sign shop files')); }); },
+  buy: async () => { if (await purchase(PRICE.makerPack)) await work(T('Making drawings and the 3D model'), async () => { ready = await buildPack(); $('#sendmail').hidden = true; $('#send').showModal(); }); },
+  sendclose: () => $('#send').close(), save: savePack, mail: mailPack,
 };
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
