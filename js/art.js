@@ -6,14 +6,18 @@ import opentype from '../vendor/opentype.module.js';
 import { SYMBOLS } from './symbols.js';
 export { SYMBOLS };
 const F = (cat, list) => list.split(',').map(s => { const [file, name, script] = s.split(':'); return { id: file, name, cat, script: !!script }; });
+// 채널 글자(가장 가는 획 32mm)를 높이 610mm 안에서 만들 수 있는 글꼴만 넣는다. 재는 법: test/fontfit.dev.js
 export const FONTS = [
-  ...F('Bold', 'Anton-Regular:Anton,BebasNeue-Regular:Bebas Neue,ArchivoBlack-Regular:Archivo Black,AlfaSlabOne-Regular:Alfa Slab One,PassionOne-Bold:Passion One,Poppins-Bold:Poppins,SecularOne-Regular:Secular One,RussoOne-Regular:Russo One,RubikMonoOne-Regular:Rubik Mono One,Staatliches-Regular:Staatliches'),
-  ...F('Round', 'Righteous-Regular:Righteous,LilitaOne-Regular:Lilita One,TitanOne-Regular:Titan One,BowlbyOne-Regular:Bowlby One'),
-  ...F('Script', 'Lobster-Regular:Lobster:1,Pacifico-Regular:Pacifico:1,KaushanScript-Regular:Kaushan Script:1,GreatVibes-Regular:Great Vibes:1,Sacramento-Regular:Sacramento:1'),
-  ...F('Serif', 'AbrilFatface-Regular:Abril Fatface,DMSerifDisplay-Regular:DM Serif Display,PlayfairDisplaySC-Bold:Playfair Display SC,CinzelDecorative-Bold:Cinzel Decorative'),
-  ...F('Display', 'Bungee-Regular:Bungee,Monoton-Regular:Monoton,Limelight-Regular:Limelight,Rye-Regular:Rye,BlackOpsOne-Regular:Black Ops One,Audiowide-Regular:Audiowide,PressStart2P-Regular:Press Start 2P'),
-  ...F('Korean', 'BlackHanSans-Regular:Black Han Sans,DoHyeon-Regular:Do Hyeon,Jua-Regular:Jua,BagelFatOne-Regular:Bagel Fat One,SongMyung-Regular:Song Myung,NanumPenScript-Regular:Nanum Pen Script'),
+  ...F('Bold', 'Anton-Regular:Anton,BebasNeue-Regular:Bebas Neue,Oswald-Bold:Oswald,FjallaOne-Regular:Fjalla One,BarlowCondensed-ExtraBold:Barlow Condensed,SairaCondensed-Black:Saira Condensed,ArchivoBlack-Regular:Archivo Black,Poppins-Bold:Poppins,Urbanist-Black:Urbanist,Kanit-Black:Kanit,Viga-Regular:Viga,SecularOne-Regular:Secular One,RussoOne-Regular:Russo One,RubikMonoOne-Regular:Rubik Mono One,PassionOne-Bold:Passion One,AlfaSlabOne-Regular:Alfa Slab One,Staatliches-Regular:Staatliches,FugazOne-Regular:Fugaz One,RacingSansOne-Regular:Racing Sans One'),
+  ...F('Round', 'Righteous-Regular:Righteous,LilitaOne-Regular:Lilita One,TitanOne-Regular:Titan One,BowlbyOne-Regular:Bowlby One,Sniglet-ExtraBold:Sniglet,VarelaRound-Regular:Varela Round,ConcertOne-Regular:Concert One,CarterOne-Regular:Carter One,Boogaloo-Regular:Boogaloo,Lemon-Regular:Lemon,Bangers-Regular:Bangers,LuckiestGuy-Regular:Luckiest Guy,Chango-Regular:Chango'),
+  ...F('Script', 'Pacifico-Regular:Pacifico:1,OleoScript-Bold:Oleo Script:1,LeckerliOne-Regular:Leckerli One:1,Damion-Regular:Damion:1,Shrikhand-Regular:Shrikhand,Mogra-Regular:Mogra,Caveat-Bold:Caveat:1,CaveatBrush-Regular:Caveat Brush,Kalam-Bold:Kalam,Mansalva-Regular:Mansalva,PermanentMarker-Regular:Permanent Marker'),
+  ...F('Serif', 'YoungSerif-Regular:Young Serif,Caprasimo-Regular:Caprasimo,SuezOne-Regular:Suez One,BreeSerif-Regular:Bree Serif,PatuaOne-Regular:Patua One,ZillaSlab-Bold:Zilla Slab,Arvo-Bold:Arvo,Bevan-Regular:Bevan,Ultra-Regular:Ultra,HoltwoodOneSC-Regular:Holtwood One SC'),
+  ...F('Display', 'Bungee-Regular:Bungee,Audiowide-Regular:Audiowide,Orbitron-Black:Orbitron,KronaOne-Regular:Krona One,Syncopate-Bold:Syncopate,UnicaOne-Regular:Unica One,GermaniaOne-Regular:Germania One,PollerOne-Regular:Poller One,BlackOpsOne-Regular:Black Ops One'),
+  ...F('Korean', 'BlackHanSans-Regular:Black Han Sans,DoHyeon-Regular:Do Hyeon,Jua-Regular:Jua,NanumGothic-ExtraBold:Nanum Gothic,GasoekOne-Regular:Gasoek One,Gugi-Regular:Gugi,Dongle-Bold:Dongle,YeonSung-Regular:Yeon Sung,SingleDay-Regular:Single Day,Orbit-Regular:Orbit'),
 ];
+// 획이 너무 가늘거나 점끼리 모서리만 닿아 뺀 글꼴 → 저장해 둔 간판을 열 때 바꿔 줄 글꼴
+const GONE = { 'Lobster-Regular': 'OleoScript-Bold', 'KaushanScript-Regular': 'Damion-Regular', 'GreatVibes-Regular': 'Damion-Regular', 'Sacramento-Regular': 'Damion-Regular', 'AbrilFatface-Regular': 'Caprasimo-Regular', 'DMSerifDisplay-Regular': 'YoungSerif-Regular', 'PlayfairDisplaySC-Bold': 'YoungSerif-Regular', 'CinzelDecorative-Bold': 'YoungSerif-Regular', 'Monoton-Regular': 'Righteous-Regular', 'Limelight-Regular': 'PollerOne-Regular', 'Rye-Regular': 'HoltwoodOneSC-Regular', 'PressStart2P-Regular': 'Bungee-Regular', 'BagelFatOne-Regular': 'Jua-Regular', 'SongMyung-Regular': 'YeonSung-Regular', 'NanumPenScript-Regular': 'SingleDay-Regular' };
+export const liveFont = id => FONTS.some(f => f.id === id) ? id : GONE[id] || 'ArchivoBlack-Regular';
 const fonts = {};
 export function loadFont(id) {
   return fonts[id] ??= fetch(`fonts/${id}.ttf`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => opentype.parse(b)).catch(() => { delete fonts[id]; throw new Error('font'); });
@@ -39,20 +43,8 @@ export const bboxOf = polys => { let a = [1e9, 1e9, -1e9, -1e9]; for (const p of
 const move = (polys, dx, dy, s = 1) => polys.map(p => ({ ...p, outer: p.outer.map(([x, y]) => [x * s + dx, y * s + dy]), holes: p.holes.map(h => h.map(([x, y]) => [x * s + dx, y * s + dy])) }));
 const asSvg = d => `<svg xmlns="http://www.w3.org/2000/svg"><path d="${d}"/></svg>`;
 
-// 네모난 점으로 된 글꼴(Press Start 2P)은 SVG 해석기가 구멍을 잘못 고른다. 고리가 도는 방향으로 바깥과 구멍을 구별한다
-function glyphPolys(d, seg = 8) {
-  const sgn = l => { let a = 0; for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += l[j][0] * l[i][1] - l[i][0] * l[j][1]; return a / 2; };
-  const inside = (x, y, l) => { let r = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) if ((l[i][1] > y) !== (l[j][1] > y) && x < (l[j][0] - l[i][0]) * (y - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) r = !r; return r; };
-  const loops = loader.parse(asSvg(d)).paths.flatMap(p => p.subPaths).map(q => clean(q.getPoints(seg))).filter(l => l.length > 2).map(l => ({ l, a: sgn(l) })).filter(o => Math.abs(o.a) > 1e-6).sort((p, q) => Math.abs(q.a) - Math.abs(p.a));
-  const out = [], up = loops[0]?.a > 0;
-  for (const o of loops.filter(o => o.a > 0 === up)) out.push({ outer: o.l, holes: [], color: '#000000' });
-  for (const { l } of loops.filter(o => o.a > 0 !== up)) { // 가장 작은 바깥 고리에 구멍을 붙인다
-    const pts = l.map((p, i) => { const q = l[(i + 1) % l.length]; return [p[0] * .53 + q[0] * .47, p[1] * .53 + q[1] * .47]; }), t = out.findLast(o => pts.filter(p => inside(p[0], p[1], o.outer)).length > pts.length / 2); if (t) t.holes.push(l);
-  }
-  return out;
-}
 // 고른 글꼴에 없는 글자는 느낌이 비슷한 글꼴로 그 부분만 바꾼다. [한글용, 그 밖의 글자용]
-const SUB = { Bold: ['BlackHanSans-Regular', 'ArchivoBlack-Regular'], Round: ['Jua-Regular', 'TitanOne-Regular'], Script: ['NanumPenScript-Regular', 'Lobster-Regular'], Serif: ['SongMyung-Regular', 'DMSerifDisplay-Regular'], Display: ['DoHyeon-Regular', 'AlfaSlabOne-Regular'], Korean: ['BlackHanSans-Regular', 'Poppins-Bold'] };
+const SUB = { Bold: ['BlackHanSans-Regular', 'ArchivoBlack-Regular'], Round: ['Jua-Regular', 'TitanOne-Regular'], Script: ['SingleDay-Regular', 'Pacifico-Regular'], Serif: ['YeonSung-Regular', 'YoungSerif-Regular'], Display: ['DoHyeon-Regular', 'AlfaSlabOne-Regular'], Korean: ['BlackHanSans-Regular', 'Poppins-Bold'] };
 export const subFonts = id => [...SUB[FONTS.find(q => q.id === id)?.cat || 'Bold']];
 const HAN = /[\u1100-\u11ff\u3131-\u318e\uac00-\ud7a3]/, PLAIN = { '\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u2013': '-', '\u2014': '-', '\u2026': '...', '\u00a0': ' ' };
 const has = (f, str) => [...str].every(ch => !ch.trim() || f.charToGlyphIndex(ch) > 0);
@@ -72,28 +64,55 @@ async function fontRuns(str, fontId) {
 export async function textPolys(str, fontId, size = 100, track = 0, info = null) {
   let x = 0; const out = [];
   for (const { id, text } of await fontRuns(str, fontId)) {
-    const k = id === 'NanumPenScript-Regular' && id !== fontId ? 1.45 : 1, r = id ? await glyphRun(text, id, size * k, track) : devicePolys(text, size); // 나눔펜은 원래 작게 그려져 있어 키운다
+    const r = id ? await glyphRun(text, id, size, track) : devicePolys(text, size);
     if (!id && info) info.fallback = true;
     out.push(...move(r.polys, x, 0)); x += r.width;
   }
   return out;
 }
 async function glyphRun(str, fontId, size, track) {
-  const f = await loadFont(fontId), script = FONTS.find(q => q.id === fontId)?.script; let x = 0, prev = null; const out = [];
+  const f = await loadFont(fontId), script = FONTS.find(q => q.id === fontId)?.script; let x = 0, prev = null, last = null, join = false; const out = [];
   for (const ch of str) {
     const g = f.charToGlyph(ch); if (g.unitsPerEm === undefined) g.unitsPerEm = f.unitsPerEm;
     if (prev) { let k = 0; try { k = f.getKerningValue(prev, g) || 0; } catch { /* 커닝 표가 없는 글꼴 */ } x += k / f.unitsPerEm * size; }
     const d = g.getPath(0, 0, size).toPathData(3);
-    if (d && ch.trim()) out.push(...move(fontId === 'PressStart2P-Regular' ? glyphPolys(d) : pathsToPolys(asSvg(d), 8), x, 0));
+    if (d && ch.trim()) {
+      let q = move(glyphShape(d, size), x, 0);
+      if (last && script && touching(last, q)) join = true; // 이어 쓰는 글씨는 합친다
+      else if (last) for (let k = 0; k < 12; k++) { const need = size * GAP - (touching(last, q) ? 0 : gapOf(last, q)); if (need < size * .002) break; q = move(q, need, 0); x += need; } // 따로 만드는 글자는 붙지 않게 벌린다
+      out.push(...q); last = q;
+    }
     x += (g.advanceWidth || f.unitsPerEm / 2) / f.unitsPerEm * size + (script ? 0 : track * size); prev = g;
   }
-  return { polys: script && out.length > 1 ? weld(out) : out, width: x };
+  return { polys: join ? weld(out) : out, width: x };
+}
+// 한 글자 안에서 획이 겹쳐 그려진 글꼴은 겹친 자리가 구멍으로 뚫린다. 그런 글자는 칠해서 윤곽선을 다시 딴다
+const shapes = new Map();
+function glyphShape(d, size) {
+  if (shapes.has(d)) return shapes.get(d); if (shapes.size > 600) shapes.clear();
+  const P = pathsToPolys(asSvg(d), 8), L = loader.parse(asSvg(d)).paths.flatMap(p => p.subPaths).map(q => clean(q.getPoints(8))).filter(l => l.length > 2).map(l => [{ outer: l, holes: [] }]);
+  const o = L.some((a, i) => crossed(a[0].outer) || L.some((b, j) => j !== i && (j > i && touching(a, b) || way(a[0].outer) === way(b[0].outer) && a[0].outer.some(q => inLoop(q, b[0].outer))))) ? weld(P, d) : P, e = size * size / 1e4, A = l => Math.abs(l.reduce((t, q, i) => { const p = l.at(i - 1); return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+  const r = o.filter(p => A(p.outer) > e).map(p => ({ ...p, holes: p.holes.filter(h => A(h) > 8 * e) })); shapes.set(d, r); return r; // 글꼴 파일에 섞인 먼지 같은 조각은 버린다
+}
+const way = l => Math.sign(l.reduce((t, q, i) => { const p = l.at(i - 1); return t + p[0] * q[1] - q[0] * p[1]; }, 0));
+const turn = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+const crossed = l => { const n = l.length; for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) { if (!i && j === n - 1) continue; const a = l[i], b = l[i + 1], c = l[j], e = l[(j + 1) % n]; if (turn(a, b, c) * turn(a, b, e) < 0 && turn(c, e, a) * turn(c, e, b) < 0) return true; } return false; };
+const GAP = .035; // 이웃 글자 사이 최소 간격 (글자 크기 대비)
+function gapOf(A, B) {
+  const a = bboxOf(A), b = bboxOf(B), dx = Math.max(b[0] - a[2], a[0] - b[2], 0); if (dx > GAP * 100) return dx; let m = 1e9;
+  const L = P => P.map(p => p.outer), d = (P, Q) => { for (const l of L(P)) for (const [x, y] of l) for (const q of L(Q)) for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [ax, ay] = q[j], ux = q[i][0] - ax, uy = q[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy || 1e-12))); m = Math.min(m, Math.hypot(x - ax - t * ux, y - ay - t * uy)); } }; d(A, B); d(B, A); return m;
+}
+// 이웃한 두 글자의 윤곽선이 만나는지
+function touching(A, B) {
+  const a = bboxOf(A), b = bboxOf(B); if (a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1]) return false;
+  const E = (P, q) => P.flatMap(p => [p.outer, ...p.holes]).flatMap(l => l.map((e, i) => [l[(i + l.length - 1) % l.length], e])).filter(([m, n]) => Math.max(m[0], n[0]) >= q[0] && Math.min(m[0], n[0]) <= q[2]), eb = E(B, a);
+  return E(A, b).some(([p, q]) => eb.some(([r, t]) => turn(p, q, r) * turn(p, q, t) < 0 && turn(r, t, p) * turn(r, t, q) < 0));
 }
 // 이어 쓰는 글씨는 획이 겹친다. 재단할 수 있게 한 덩어리로 합친다
-function weld(polys) {
+function weld(polys, d) { // d: 글자 하나의 원래 길. 주면 폴리곤 대신 그대로 칠한다
   const b = bboxOf(polys), w = b[2] - b[0], h = b[3] - b[1], k = Math.min(2600 / w, 1100 / h), m = 4, W = Math.ceil(w * k) + 2 * m, H = Math.ceil(h * k) + 2 * m;
   const cv = Object.assign(document.createElement('canvas'), { width: W, height: H }), c = cv.getContext('2d', { willReadFrequently: true });
-  for (const p of polys) { c.beginPath(); for (const l of [p.outer, ...p.holes]) { l.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo']((x - b[0]) * k + m, (b[3] - y) * k + m)); c.closePath(); } c.fill('evenodd'); }
+  if (d) { c.setTransform(k, 0, 0, k, m - b[0] * k, m + b[3] * k); c.fill(new Path2D(d)); } else for (const p of polys) { c.beginPath(); for (const l of [p.outer, ...p.holes]) { l.forEach(([x, y], i) => c[i ? 'lineTo' : 'moveTo']((x - b[0]) * k + m, (b[3] - y) * k + m)); c.closePath(); } c.fill('evenodd'); }
   const t = traceMask(c.getImageData(0, 0, W, H).data, W, H, true, .3); return t ? move(t.map(p => ({ ...p, color: '#000000' })), b[0] - m / k, b[1] - m / k, 1 / k) : polys;
 }
 // 글꼴에 없는 문자(아랍어·태국어·한자 등)는 기기 글꼴로 그려서 윤곽선을 딴다
@@ -250,7 +269,9 @@ export function insetPoly(p, d) {
 const inLoop = (p, l) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) if ((l[i][1] > p[1]) !== (l[j][1] > p[1]) && p[0] < (l[j][0] - l[i][0]) * (p[1] - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) c = !c; return c; };
 // 테두리 띠: 원래 모양에서 안으로 들인 모양을 뺀 나머지
 export function rimPolys(p, d) {
-  const I = insetPoly(p, d), hs = I.flatMap(q => q.holes), own = hs.map(() => []), rest = [];
+  const whole = q => q.length === 1 && q[0].holes.length === p.holes.length; for (let k = 0; k < 6 && !whole(insetPoly(p, d * 1.4)); k++) d *= .6; // 앞면이 두 조각으로 끊기거나 실처럼 가늘어지면 테두리를 더 가늘게
+  const I = insetPoly(p, d);
+  const hs = I.flatMap(q => q.holes), own = hs.map(() => []), rest = [];
   for (const h of p.holes) { let k = -1; hs.forEach((o, i) => { if (inLoop(h[0], o)) k = i; }); (k < 0 ? rest : own[k]).push(h); }
   return [{ outer: p.outer, holes: [...rest, ...I.map(q => q.outer)] }, ...hs.map((o, i) => ({ outer: o, holes: own[i] }))];
 }

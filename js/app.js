@@ -1,5 +1,5 @@
 import * as G from './geom.js';
-import { buildArt, centerlines, FONTS, SYMBOLS, subFonts } from './art.js';
+import { buildArt, centerlines, FONTS, SYMBOLS, subFonts, liveFont } from './art.js';
 import { KINDS, LIGHTS, MOUNTS, LEDS, FINISHES, SHAPES, buildSign, signHeight, isBoard, usesLed, migrate, artWidth, frontZ, projection } from './sign.js';
 import { build, smallest } from './limits.js';
 import { Stage } from './scene.js';
@@ -113,13 +113,13 @@ const SETS = [
   { name: 'Restaurant', kind: 'channel', main: 'Noodle House', font: 'BowlbyOne-Regular', symbol: 'bowl-food', color: '#D7261E', sideColor: '#1C1E20', trimColor: '#1C1E20', mount: 'raceway', boardColor: '#7A7F83', light: 'face', led: 2 },
   { name: 'Cinema', kind: 'marquee', main: 'CINEMA', font: 'AlfaSlabOne-Regular', color: '#B3261E', sideColor: '#C8A15A', light: 'bulbs', led: 0 },
   { name: 'Bar', kind: 'neon', main: 'Late Night', font: 'Pacifico-Regular', symbol: 'martini', color: '#FF3D7F', symbolColor: '#58DDFF', light: 'neon' },
-  { name: 'Bakery', kind: 'awning', main: 'Daily Bread', font: 'Lobster-Regular', symbol: 'bread', color: '#FFFFFF', boardColor: '#1F4D3A', light: 'none', finish: 'matte' },
+  { name: 'Bakery', kind: 'awning', main: 'Daily Bread', font: 'OleoScript-Bold', symbol: 'bread', color: '#FFFFFF', boardColor: '#1F4D3A', light: 'none', finish: 'matte' },
   { name: 'Pharmacy', kind: 'cabinet', main: 'City Pharmacy', font: 'ArchivoBlack-Regular', symbol: 'plus', color: '#0B8F4D', boardColor: '#FFFFFF', sideColor: '#B9C0C5', light: 'face', led: 3 },
-  { name: 'Barber', kind: 'blade', main: 'Barber', font: 'Rye-Regular', symbol: 'scissors', layout: 'top', color: '#F6F3EC', boardColor: '#1B2A4A', sideColor: '#C8A15A', light: 'face', led: 1, shape: 'pill', mount: 'hang' },
-  { name: 'Boutique', kind: 'flat', main: 'ATELIER', font: 'CinzelDecorative-Bold', color: '#C8A15A', sideColor: '#A8823F', light: 'bar', led: 1, finish: 'metal' },
+  { name: 'Barber', kind: 'blade', main: 'Barber', font: 'HoltwoodOneSC-Regular', symbol: 'scissors', layout: 'top', color: '#F6F3EC', boardColor: '#1B2A4A', sideColor: '#C8A15A', light: 'face', led: 1, shape: 'pill', mount: 'hang' },
+  { name: 'Boutique', kind: 'flat', main: 'ATELIER', font: 'KronaOne-Regular', color: '#C8A15A', sideColor: '#A8823F', light: 'bar', led: 1, finish: 'metal' },
   { name: 'Gym', kind: 'trimless', main: 'IRON GYM', font: 'Anton-Regular', symbol: 'barbell', color: '#FFFFFF', sideColor: '#1C1E20', light: 'both', led: 3 },
-  { name: 'Hotel', kind: 'pushthru', main: 'Hotel Marlow', font: 'PlayfairDisplaySC-Bold', color: '#FFFFFF', boardColor: '#2A2D30', sideColor: '#1C1E20', light: 'face', led: 1, finish: 'metal' },
-  { name: 'Bookstore', kind: 'panel', main: 'Page & Pine', font: 'AbrilFatface-Regular', symbol: 'book-open', color: '#F6F3EC', boardColor: '#7A4B2A', sideColor: '#4A2C18', light: 'gooseneck', led: 0, finish: 'wood' },
+  { name: 'Hotel', kind: 'pushthru', main: 'Hotel Marlow', font: 'YoungSerif-Regular', color: '#FFFFFF', boardColor: '#2A2D30', sideColor: '#1C1E20', light: 'face', led: 1, finish: 'metal' },
+  { name: 'Bookstore', kind: 'panel', main: 'Page & Pine', font: 'Caprasimo-Regular', symbol: 'book-open', color: '#F6F3EC', boardColor: '#7A4B2A', sideColor: '#4A2C18', light: 'gooseneck', led: 0, finish: 'wood' },
   { name: 'Diner', kind: 'openface', main: 'DINER', font: 'Bungee-Regular', color: '#1B3F8B', sideColor: '#B9C0C5', light: 'neon', led: 4 },
 ];
 const signFrom = s => ({ v: 2, kind: s.kind, content: { type: 'text', main: s.main, sub: '', font: s.font, symbol: s.symbol || null, layout: s.layout || 'side' }, color: s.color, subColor: null, symbolColor: s.symbolColor || null, sideColor: s.sideColor || '#1C1E20', trimColor: s.trimColor || s.sideColor || '#1C1E20', boardColor: s.boardColor || '#7A7F83', lightColor: LEDS[s.led ?? 1][0], light: s.light, mount: s.mount || KINDS[s.kind].mounts[0], finish: s.finish || KINDS[s.kind].finish || 'gloss', shape: s.shape || 'rect', stripes: !!s.stripes, tube: 'center', depth: KINDS[s.kind].depth, x: 0, y: 3, w: 2, h: .8, auto: true });
@@ -391,7 +391,7 @@ document.addEventListener('click', async e => {
   if (d.night) { setNight(d.night === '1'); await painted(); refresh(); }
   if (d.use) { show('edit'); change(s => setKind(s, d.use), { resize: true }); }
   if (d.pref) { store.set(d.pref, d.v); native?.setLang?.(store.get('lang') || 'en'); location.reload(); }
-  if (d.open) work(T('Opening'), async () => { const r = await tx('readonly', s => s.get(d.open)); P = { ...r, sign: migrate(r.sign) }; delete P.thumb; undo.length = 0; await loadImage(); solve(true); await toEdit(); });
+  if (d.open) work(T('Opening'), async () => { const r = await tx('readonly', s => s.get(d.open)); P = { ...r, sign: migrate(r.sign) }; if (P.sign.content.font) P.sign.content = { ...P.sign.content, font: liveFont(P.sign.content.font) }; delete P.thumb; undo.length = 0; await loadImage(); solve(true); await toEdit(); });
   if (d.del) { if (b.dataset.sure) { await tx('readwrite', s => s.delete(d.del)); listProjects(); } else { b.dataset.sure = 1; b.textContent = T('Sure?'); setTimeout(() => { delete b.dataset.sure; b.textContent = T('Delete'); }, 2500); } }
 });
 if (!native) { // 컴퓨터에서 파일을 끌어다 놓기

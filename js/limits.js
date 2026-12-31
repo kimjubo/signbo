@@ -22,13 +22,15 @@ const LED = ['channel', 'trimless', 'reverse', 'openface', 'marquee'];
 export function measure(art) {
   if (art.ms) return art.ms; const parts = [], lines = art.photo ? [] : centerlines(art) || [];
   for (const p of art.polys) {
-    const L = lines.filter(l => l.poly === p); if (!L.length) continue; const loops = [p.outer, ...p.holes], v = [];
+    const L = lines.filter(l => l.poly === p); if (!L.length) continue; const loops = [p.outer, ...p.holes], v = [], rest = [];
     const near = (x, y) => { let d = 1e9; for (const l of loops) for (let i = 0, j = l.length - 1; i < l.length; j = i++) { const [ax, ay] = l[j], dx = l[i][0] - ax, dy = l[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1e-18))), e = (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2; if (e < d) d = e; } return Math.sqrt(d); };
+    const tip = (l, k) => { const e = l.pts.at(k); return !L.some(m => [0, -1].some(j => (m !== l || j !== k) && Math.hypot(m.pts.at(j)[0] - e[0], m.pts.at(j)[1] - e[1]) < 1e-6)); };
     for (const l of L) {
       const P = l.closed ? [...l.pts, l.pts[0]] : l.pts, len = P.reduce((t, q, i) => i ? t + Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]) : 0, 0), n = Math.max(3, Math.min(60, Math.round(len / .004))), o = []; let at = 0, k = 0;
       for (let i = 1; i < P.length; i++) { const dx = P[i][0] - P[i - 1][0], dy = P[i][1] - P[i - 1][1], d = Math.hypot(dx, dy) || 1e-9; for (; k <= n && k / n * len <= at + d + 1e-9; k++) { const t = (k / n * len - at) / d, x = P[i - 1][0] + dx * t, y = P[i - 1][1] + dy * t; let b = 0; for (let q = -4; q <= 4; q++) b = Math.max(b, near(x - dy / d * q * .0005, y + dx / d * q * .0005)); o.push([k / n * len, b * 2]); } at += d; }
-      const mid = l.closed ? o : o.filter(([a, w]) => Math.min(a, len - a) > w * .6); v.push(...(mid.length ? mid : [o[o.length >> 1]]).map(q => q[1])); // 획 끝의 둥근 곳은 뺀다
+      const W = Math.max(...o.map(q => q[1])), mid = l.closed ? (len > 2.5 * W ? o : []) : o.filter(([a, w]) => { const end = (d, k) => tip(l, k) ? d <= w * .6 || w < W * .8 && d < 2.5 * w : d <= W * .6; return !end(a, 0) && !end(len - a, -1); }); v.push(...mid.map(q => q[1])); if (!mid.length) rest.push([len, o[o.length >> 1][1]]); // 획의 끝, 뾰족한 모서리, 점만 한 고리는 빼고 잰다
     }
+    if (!v.length) v.push(rest.sort((a, b) => b[0] - a[0])[0][1]); // 짧고 굵은 조각은 가장 긴 획의 가운데
     v.sort((a, b) => a - b); parts.push({ role: p.role, t: v[v.length * .1 | 0] });
   }
   const h = {}; for (const r of ['main', 'sub']) { const q = art.polys.filter(p => p.role === r); if (!q.length) continue; const b = q.map(p => { const y = p.outer.map(e => e[1]); return [Math.min(...y), Math.max(...y)]; }); h[r] = art.tall ? Math.max(...b.map(e => e[1])) - Math.min(...b.map(e => e[0])) : Math.max(...b.map(e => e[1] - e[0])); } // 한글은 조각이 나뉘어 있어 줄 전체로, 로마자는 가장 큰 글자로
