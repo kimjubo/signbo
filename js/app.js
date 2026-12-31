@@ -3,6 +3,7 @@ import { buildArt, centerlines, FONTS, SYMBOLS } from './art.js';
 import { KINDS, LIGHTS, MOUNTS, LEDS, FINISHES, SHAPES, buildSign, signHeight, isBoard, usesLed, migrate, artWidth, frontZ, projection } from './sign.js';
 import { Stage } from './scene.js';
 import { T, lang, imperial, dim, chip, len, U, store, translate } from './i18n.js';
+import * as gmail from './gmail.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const native = window.Native, touch = matchMedia('(pointer:coarse)').matches, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -312,6 +313,26 @@ async function mailPack() {
     const files = [one, some].find(l => navigator.canShare({ files: l }));
     if (files) { try { await navigator.share({ files, title: subject, text: body }); $('#send').close(); if (files === some) toast(T('This browser only attaches the drawing, SVG, spec table and photo. Download the files to send DXF and 3D too.')); return; } catch (e) { if (e.name === 'AbortError') return; } }
   }
+  if (gmail.available()) mailForm(subject, body); else manualMail();
+}
+function mailForm(subject, body) { // 구글 로그인으로 여기서 바로 보낸다
+  gmail.load().catch(() => { });
+  $('#sendmail').innerHTML = `<form id="gform"><label>${T('To')}<input name="to" type="email" multiple required autocomplete="email" placeholder="shop@example.com"></label><label>${T('Subject')}<input name="subject" required value="${esc(subject)}"></label><label>${T('Message')}<textarea name="text" rows="3">${esc(body)}</textarea></label><p class="note">${T('The drawing shows in the message. {0} is attached.', `<b>${esc(zipName())}</b>`)}</p><button class="btn primary" id="gsend">${gmail.signedIn() ? T('Send') : T('Sign in with Google and send')}</button></form><p class="alt"><button class="link" data-act="othermail">${T('Use another email')}</button><a class="link" href="privacy.html" target="_blank" rel="noopener">${T('Privacy')}</a></p>`;
+  $('#send').classList.add('mailing'); $('#sendmail').hidden = false; $('#gform').onsubmit = sendGmail; $('#gform').to.focus();
+}
+async function sendGmail(e) {
+  e.preventDefault(); const f = e.target, btn = $('#gsend'), to = f.to.value.split(',').map(v => v.trim()).filter(Boolean), label = btn.textContent; if (btn.disabled) return; btn.disabled = true;
+  try {
+    await gmail.signIn(); btn.textContent = T('Sending');
+    await gmail.send({ to, subject: f.subject.value, text: f.text.value, image: [`${ready.name}-drawing.jpg`, ready.jpg], files: [[`${ready.name}-drawing.pdf`, MIME.pdf, ready.files[0][1]], [zipName(), 'application/zip', ready.zip]] });
+    $('#sendmail').innerHTML = `<p class="done" role="status"><b>${T('Sent to {0}.', esc(to.join(', ')))}</b></p>`;
+  } catch (err) {
+    btn.disabled = false; btn.textContent = gmail.signedIn() ? T('Send') : label;
+    toast(err.message === 'unknown' ? T("Couldn't confirm the email was sent. Check your Sent folder before trying again.") : err.message === 'load' ? T("Couldn't reach Google. Check your connection and try again.") : /^send/.test(err.message) ? T("Gmail didn't send it. Try again, or use another email.") : err.message === 'denied' ? T('Allow sending email in the Google window to send it from here.') : T('The Google window was closed.'));
+  }
+}
+async function manualMail() {
+  const [subject, body] = mailText(), look = [[`${ready.name}-drawing.jpg`, ready.jpg]];
   // 컴퓨터 브라우저는 웹 페이지가 메일에 파일을 직접 붙일 수 없다: 도면은 복사해 두고(붙여넣으면 본문에 보인다) zip 은 받아 둔다
   let copied = false; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': ready.png })]); copied = true; } catch { await deliver(look[0][0], 'image/jpeg', ready.jpg, T('Sign shop files')); } // 복사가 막힌 브라우저면 도면 그림도 파일로
   await deliver(zipName(), 'application/zip', ready.zip, T('Sign shop files'));
@@ -336,8 +357,8 @@ const act = {
   undo: () => { const j = undo.pop(); if (!j) return toast(T('Nothing to undo.')); P.sign = JSON.parse(j); refresh().then(renderTab); },
   rec: () => change(s => { s.auto = true; }, { resize: true }), logo: async () => { if (native) return native.pickLogo(); const f = await pick('.svg,.png,.jpg,.jpeg,.webp'); if (f) useLogo(f, f.name, f.type || guess(f.name)); },
   photo: () => art && deliver(`${nameOf(P.sign)}.jpg`, 'image/jpeg', stage.snapshot(2400), T('Sign photo')), maker: openMaker,
-  buy: async () => { if (await purchase(PRICE.makerPack)) await work(T('Making drawings and the 3D model'), async () => { ready = await buildPack(); const page = pack.F.pageImage(ready.files[0][1].page), blob = (t, q) => new Promise(r => page.toBlob(r, t, q)); ready.png = await blob('image/png'); ready.jpg = new Uint8Array(await (await blob('image/jpeg', .9)).arrayBuffer()); $('#sendmail').hidden = true; $('#send').showModal(); }); },
-  sendclose: () => $('#send').close(), save: savePack, mail: mailPack,
+  buy: async () => { if (await purchase(PRICE.makerPack)) await work(T('Making drawings and the 3D model'), async () => { ready = await buildPack(); const page = pack.F.pageImage(ready.files[0][1].page), blob = (t, q) => new Promise(r => page.toBlob(r, t, q)); ready.png = await blob('image/png'); ready.jpg = new Uint8Array(await (await blob('image/jpeg', .9)).arrayBuffer()); $('#send').classList.remove('mailing'); $('#sendmail').hidden = true; $('#send').showModal(); }); },
+  sendclose: () => $('#send').close(), save: savePack, mail: mailPack, othermail: manualMail,
 };
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
