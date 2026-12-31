@@ -1,5 +1,5 @@
 // 구글 로그인으로 Gmail 보내기 (웹 전용). 서버 없이 브라우저에서 구글로 바로 보낸다. 받는 권한은 '보내기' 하나뿐이고 토큰은 저장하지 않는다.
-export const CLIENT_ID = '';
+export const CLIENT_ID = '1047564268675-9bq211blos1dn0a1eij3jjsj6c9jjocb.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/gmail.send', enc = new TextEncoder();
 export const available = () => !!CLIENT_ID && !window.Native && /^(kimjubo\.github\.io|localhost)$/.test(location.hostname);
 
