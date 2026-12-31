@@ -16,7 +16,7 @@ const files = list(out).filter(f => f !== 'sw.js'), hash = crypto.createHash('sh
 const core = files.filter(f => /^(index\.html|app\.css|js\/|vendor\/.*\.js|sample\/|thumbs\/|icon|manifest)/.test(f) || (/^fonts\/.*\.ttf$/.test(f) && !/BlackHan|DoHyeon|Jua|BagelFat|SongMyung|NanumPen/.test(f))); // 용량이 큰 한글 글꼴만 쓸 때 저장
 fs.writeFileSync(path.join(out, 'sw.js'), `// 두 번째부터는 인터넷 없이도 열린다
 const V='signjubo-${hash.digest('hex').slice(0, 10)}',CORE=${JSON.stringify(['./', ...core.filter(f => f !== 'index.html')])};
-self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
+self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('signjubo-')&&n!==V).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
 e.respondWith(caches.open(V).then(async c=>{const key=e.request.mode==='navigate'&&!u.pathname.endsWith('/privacy.html')?'./':e.request;const m=await c.match(key);if(m)return m;const r=await fetch(e.request);if(r.ok&&r.status===200)c.put(key,r.clone());return r;}));});
