@@ -1,8 +1,8 @@
 // 개발용: 종류·세트 미리보기 그림을 앱 엔진으로 뽑는다 (배포 때 지운다)
 import * as THREE from 'three';
-import { RoomEnvironment } from './vendor/addons/environments/RoomEnvironment.js';
-import { buildArt } from './js/art.js';
-import { buildSign, KINDS, signHeight } from './js/sign.js';
+import { RoomEnvironment } from '/vendor/addons/environments/RoomEnvironment.js';
+import { buildArt } from '/js/art.js';
+import { buildSign, KINDS, signHeight } from '/js/sign.js';
 const W = 528, H = 352, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(W, H); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NeutralToneMapping;
 const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture;
 export async function shot(s, yaw, name, wallC = '#6f7a82', fit = .84) {

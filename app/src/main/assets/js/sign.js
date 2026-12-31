@@ -81,6 +81,11 @@ function extrude(shape, depth, bevel) {
   const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(.001, depth - 2 * bevel), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 24 });
   return g.translate(0, 0, bevel); // 앞뒤 모따기까지 합쳐 정확히 depth
 }
+function flipped(g, tol) { // 앞뒤 뚜껑의 삼각형 가운데 뒤집힌 것이 있는지
+  const p = g.attributes.position.array, { start, count } = g.groups[0], half = count / 2; let s0 = 0; const A = [];
+  for (let i = start; i < start + count; i += 3) { const a = i * 3, v = (p[a + 3] - p[a]) * (p[a + 7] - p[a + 1]) - (p[a + 6] - p[a]) * (p[a + 4] - p[a + 1]); A.push(v); }
+  for (const part of [A.slice(0, half / 3), A.slice(half / 3)]) { s0 = Math.sign(part.reduce((x, y) => x + y, 0)); if (part.some(v => v * s0 < -tol)) return true; } return false;
+}
 const cwArea = l => { let a = 0; for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += l[j][0] * l[i][1] - l[i][0] * l[j][1]; return a; };
 // 단면(prof: [바깥쪽 거리, z])을 선을 따라 밀어 만든 면. 트림캡·측판·네온관에 쓴다
 function sweep(pts, closed, prof, smooth) {
@@ -128,7 +133,8 @@ export function buildSign(s, art, night, { forExport = false, wall = null } = {}
   };
   const uvFix = geo => { if (!tex) return; const p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, art.tex.u(p.getX(i) / aw), art.tex.v(p.getY(i) / aw)); };
   const letters = (depth, glow, to, z, mat2 = side) => { const L = new THREE.Group(); L.name = 'letters'; L.position.z = z; const thin = K.trim ? 0 : Math.min(.004, depth * .2, aw * .004, thinW() * .12); // 트림캡이 덮는 앞면은 모서리를 깎지 않는다
-    for (const p of polys) { const geo = extrude(toShape(p), depth, thin); uvFix(geo); add(geo, [face(colorOf(p, s), glow), mat2], 0, '', L); } to.add(L); return L; };
+    let b = thin, geos; for (;;) { geos = polys.map(p => extrude(toShape(p), depth, b)); if (!b || !geos.some(q => flipped(q, b * b * .005))) break; geos.forEach(q => q.dispose()); b = b > .0004 ? b * .5 : 0; } // 좁은 틈에서 모따기가 뒤집혀 앞면이 찢어지면 글자 전체를 더 얕게 깎는다
+    for (const [i, p] of polys.entries()) { const geo = geos[i]; uvFix(geo); add(geo, [face(colorOf(p, s), glow), mat2], 0, '', L); } to.add(L); return L; };
   const lines = () => (centerlines(art) || []).map(l => ({ ...l, pts: l.pts.map(p => [p[0] * aw, p[1] * aw]) }));
   const strokeW = () => (centerlines(art), art.stroke || .02) * aw;
   const thinW = () => (centerlines(art), art.thin || .02) * aw;
@@ -154,9 +160,9 @@ export function buildSign(s, art, night, { forExport = false, wall = null } = {}
     const cap = new THREE.MeshStandardMaterial({ name: 'standoff', color: '#c9ced1', metalness: .9, roughness: .25 }); for (const a of [-1, 1]) for (const b of [-1, 1]) { const c = add(new THREE.CylinderGeometry(.009, .009, .044, 14).rotateX(Math.PI / 2), cap, .022, 'standoff'); c.position.x = a * (W2 / 2 - .03); c.position.y = b * (H2 / 2 - .03); }
     tubes(g, .038 + r, p => p ? colorOf(p, s) : s.color, r);
   } else if (K.open) {
-    const back = std('back', s.color, 'matte'), wallM = std('return', s.sideColor, 'matte');
+    const wt = Math.min(.003, thinW() * .2), back = std('back', s.color, 'matte'), wallM = std('return', s.sideColor, 'matte');
     if (lit) { back.emissive.copy(glowColor(s.color)); back.emissiveIntensity = .4; }
-    for (const p of polys) { add(extrude(toShape(p), .003, 0), back, z0, 'back'); for (const l of loopsOf(p)) add(sweep(l, true, [[-.003, 0], [0, 0], [0, s.depth], [-.003, s.depth]]), wallM, z0, 'return'); }
+    for (const p of polys) { add(extrude(toShape(p), .003, 0), back, z0, 'back'); for (const l of loopsOf(p)) add(sweep(l, true, [[-wt, 0], [0, 0], [0, s.depth], [-wt, s.depth]]), wallM, z0, 'return'); }
     if (s.kind === 'openface') { const r = Math.max(.004, Math.min(.01, strokeW() * .13)), z = z0 + s.depth * .45; if (!art.photo) tubes(g, z, () => led, r); }
     else if (!art.photo) {
       const pts = bulbSpots(s, art, aw), r = pts.r, bm = new THREE.MeshStandardMaterial({ name: 'bulb', color: '#fff4e0', roughness: .15 }); if (lit) { bm.emissive.set(led); bm.emissiveIntensity = 1.7; }

@@ -10,7 +10,7 @@ Take a photo of a building, see a real 3D sign on it at real size, and get the f
 
 - Finds the wall in your photo and suggests a sign size and position. You can type the real storefront width to correct the scale.
 - 12 sign types: channel letters, trimless, reverse channel (halo), open-face neon, marquee, flat cut-out, LED neon, lightbox, push-through, panel, blade and awning.
-- 30 free fonts for English signs, 6 for Korean, and 37 symbols. Or upload your own logo as SVG, PNG or JPG.
+- 62 free fonts for English signs, 10 for Korean, all thick enough to build as channel letters, and 37 symbols. Or upload your own logo as SVG, PNG or JPG.
 - Minimum stroke and letter height for each sign type, from published fabricator guides. Sizes that cannot be built are raised or blocked.
 - Day and night views, photo and 3D views, millimetres and feet.
 - Shop files: PDF drawing, DXF, SVG, GLB, a spec sheet (CSV) and a preview image.
@@ -35,6 +35,6 @@ The web version and the Android app share the same code in `app/src/main/assets`
 
 - Sample storefront photo by [Maria Lupan](https://unsplash.com/@luandmario) on [Unsplash](https://unsplash.com/photos/x2SdB_gN6wo) ([Unsplash License](https://unsplash.com/license))
 - How-it-works pictures made with Adobe Firefly and edited afterwards
-- [three.js](https://threejs.org) (MIT), [opentype.js](https://opentype.js.org) (MIT), [Phosphor Icons](https://phosphoricons.com) (MIT), fonts under the SIL Open Font License. License texts sit next to the files.
+- [three.js](https://threejs.org) (MIT), [opentype.js](https://opentype.js.org) (MIT), [Phosphor Icons](https://phosphoricons.com) (MIT), fonts under the SIL Open Font License or Apache 2.0. License texts sit next to the files.
 
 The SignBo code itself has no open-source license yet, so all rights are reserved.

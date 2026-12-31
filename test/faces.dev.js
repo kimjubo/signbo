@@ -1,0 +1,20 @@
+// 간판을 정면에서 그려 앞면이 글자 모양 그대로인지 픽셀로 견준다. 뚫린 곳(hole), 삐져나온 곳(spill), 끊긴 조각(split)을 센다
+import * as THREE from 'three';
+import { buildArt, scalePolys, centerlines, FONTS } from '/js/art.js'; import { buildSign, artWidth } from '/js/sign.js';
+const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }); r.setPixelRatio(1);
+const mat = c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, toneMapped: false }), G = mat('#00ff00'), B = mat('#0000ff');
+const cv = (W, H) => Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d', { willReadFrequently: true });
+export async function one(font, kind, main, { w = 2, W = 1500, depth } = {}) {
+  const art = await buildArt({ type: 'text', main, sub: '', font, symbol: '' }), H = Math.ceil(W / art.aspect * 1.1) + 20, s = { v: 2, kind, light: 'none', mount: kind === 'reverse' || kind === 'flat' ? 'standoff' : 'flush', finish: 'gloss', color: '#ffffff', sideColor: '#111111', trimColor: '#111111', boardColor: '#333333', depth: depth || .0762, x: 0, y: 0, w, h: w / art.aspect * 1.6, shape: 'rect', tube: 'center', content: { type: 'text' }, lightColor: '#ffffff' };
+  const g = buildSign(s, art, false), aw = artWidth(s, art), S = new THREE.Scene(); S.background = new THREE.Color('#ff0000'); g.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map((m, i) => i || !m.name.startsWith('face') ? B : G) : o.material.name.startsWith('face') ? G : B; }); S.add(g);
+  const k = W / (aw * 1.04), vw = W / k, vh = H / k, cam = new THREE.OrthographicCamera(-vw / 2, vw / 2, vh / 2, -vh / 2, .1, 50); cam.position.z = 10; r.setSize(W, H); r.render(S, cam);
+  const c = cv(W, H); c.drawImage(r.domElement, 0, 0); const d = c.getImageData(0, 0, W, H).data, polys = scalePolys(art.polys, aw); centerlines(art);
+  const lip = kind === 'channel' ? Math.min(.0065, art.stroke * aw * .16, art.thin * aw * .3) : Math.min(.004, art.thin * aw * .12), m = (op, e) => { const q = cv(W, H); for (const p of polys) { q.beginPath(); for (const l of [p.outer, ...p.holes]) { l.forEach(([x, y], i) => q[i ? 'lineTo' : 'moveTo'](W / 2 + x * k, H / 2 - y * k)); q.closePath(); } q.fill('evenodd'); } q.globalCompositeOperation = op; q.lineWidth = e; q.lineJoin = 'round'; for (const p of polys) for (const l of [p.outer, ...p.holes]) { q.beginPath(); l.forEach(([x, y], i) => q[i ? 'lineTo' : 'moveTo'](W / 2 + x * k, H / 2 - y * k)); q.closePath(); q.stroke(); } return q.getImageData(0, 0, W, H).data; };
+  const inn = m('destination-out', 2 * (lip * k + 2)), out = m('source-over', 2 * ((kind === 'channel' ? .003 * k : 0) + 2)); let hole = 0, spill = 0; const green = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) { const f = d[i * 4 + 1] > 200; green[i] = f ? 1 : 0; if (inn[i * 4 + 3] > 250 && !f) hole++; if (out[i * 4 + 3] < 5 && f) spill++; }
+  let parts = 0; const st = []; for (let i = 0; i < W * H; i++) if (green[i] === 1) { let n = 0; st.push(i); green[i] = 2; while (st.length) { const j = st.pop(); n++; for (const q of [j - 1, j + 1, j - W, j + W, j - W - 1, j - W + 1, j + W - 1, j + W + 1]) if (green[q] === 1) { green[q] = 2; st.push(q); } } if (n > 6) parts++; }
+  g.traverse(o => o.geometry?.dispose()); return { hole, spill, split: parts - polys.length, canvas: c.canvas };
+}
+const LINES = ['ABCDEFGHI', 'JKLMNOPQR', 'STUVWXYZ&', 'abcdefghi', 'jklmnopqr', 'stuvwxyz', '0123456789'], KO = ['커피베이커리', '행복한약국꽃집', '김밥천국분식', '헤어살롱뷰티'];
+export const S = { bad: [], n: 0, done: false };
+export async function all(kinds = ['channel', 'trimless', 'reverse', 'flat', 'pushthru', 'panel'], fonts = FONTS) { S.bad = []; S.n = 0; S.done = false; const t0 = Date.now(); for (const f of fonts) { for (const t of [...LINES, ...(f.cat === 'Korean' ? KO : [])]) for (const kd of kinds) { S.n++; try { const q = await one(f.id, kd, t); if (q.hole > 3 || q.spill > 3 || q.split) S.bad.push([f.id, kd, t, q.hole, q.spill, q.split].join(' ')); } catch (e) { S.bad.push([f.id, kd, t, e.message].join(' ')); } } await new Promise(r => setTimeout(r)); } S.ms = Date.now() - t0; S.done = true; }

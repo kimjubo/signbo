@@ -25,7 +25,7 @@
 | 용어 뜻 | [Energy Code Ace](https://energycodeace.com/site/custom/public/reference-ace-2019/Documents/gloss_sign.htm), [Sign Media](https://www.signmedia.ca/?p=51015), [ISA](https://www.signs.org/resources/glossary) |
 | 전구 간격 | 근거를 못 찾아 직접 정한 값 |
 
-글꼴은 OFL, 그림은 Phosphor Icons(MIT). 원문은 assets 안에 있다.
+글꼴은 OFL 또는 Apache 2.0, 그림은 Phosphor Icons(MIT). 원문은 assets 안에 있다.
 샘플 사진은 Unsplash의 [Maria Lupan](https://unsplash.com/photos/x2SdB_gN6wo). 스톡 사진 원본은 재배포가 막히니 저장소에 넣지 않는다. 대표 그림은 `test/hero.dev.js`로 다시 만든다.
 
 ## 제작 한계
@@ -43,5 +43,7 @@
 | 푸시스루 | 0.375in (10mm) | 2in | [Gemini](https://hub.geminimade.com/knowledge/design-guide-fabricated-metal-push-thru) |
 | LED 네온 | 테두리형만 25mm | 4in (102mm) | [Neon Beach](https://sites.google.com/go2impact.com/neon-beach-customer-support-pr/product-overview/minimum-size). 25mm는 같은 글의 굽힘 간격에서 옮긴 추정 |
 | 라이트박스, 돌출, 어닝 (시트지) | 1/16in (2mm) | 3/8in (10mm) | [Signs101](https://www.signs101.com/threads/cut-vinyl-question.110529) 업자 글 |
+
+글꼴은 채널 글자의 획 32mm를 지키면서 높이 610mm(24in) 안에서 만들 수 있는 것만 넣는다. 영문 6개·한글 4개 문구를 모두 통과해야 한다(`test/fontfit.dev.js`). 610mm는 우리가 정한 선이다.
 
 그림 기호의 가는 부분은 LED가 안 들어가므로 1/4in 이상이면 통판으로 깎는 것으로 보고 사양에 적는다.

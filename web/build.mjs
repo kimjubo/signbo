@@ -14,12 +14,16 @@ let h = fs.readFileSync(path.join(out, 'index.html'), 'utf8').replace('<title>Si
   .replace('</body>', `<script>if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>\n</body>`);
 fs.writeFileSync(path.join(out, 'index.html'), h);
 const files = list(out).filter(f => f !== 'sw.js'), hash = crypto.createHash('sha1'); for (const f of files) hash.update(f).update(fs.readFileSync(path.join(out, f)));
-const core = files.filter(f => /^(index\.html|app\.css|js\/|vendor\/.*\.js|sample\/|thumbs\/|icon|manifest)/.test(f) || (/^fonts\/.*\.ttf$/.test(f) && !/BlackHan|DoHyeon|Jua|BagelFat|SongMyung|NanumPen/.test(f))); // 용량이 큰 한글 글꼴만 쓸 때 저장
-fs.writeFileSync(path.join(out, 'sw.js'), `// 두 번째부터는 인터넷 없이도 열린다
-const V='signjubo-${hash.digest('hex').slice(0, 10)}',CORE=${JSON.stringify(['./', ...core.filter(f => f !== 'index.html')])};
+const core = files.filter(f => /^(index\.html|app\.css|js\/|vendor\/.*\.js|sample\/|thumbs\/|icon|manifest)/.test(f) || /^fonts\/(Righteous-Regular|Poppins-SemiBold)\.ttf$/.test(f)); // 나머지 글꼴은 쓸 때 저장
+// 화면과 코드는 늘 새로 받고(인터넷이 없을 때만 저장본), 글꼴·그림은 저장본을 먼저 쓴다. 저장본을 먼저 주던 옛 버전(signjubo-)이 열려 있으면 한 번 새로 연다
+fs.writeFileSync(path.join(out, 'sw.js'), `// 인터넷 없이도 열린다
+const V='signbo-${hash.digest('hex').slice(0, 10)}',CORE=${JSON.stringify(['./', ...core.filter(f => f !== 'index.html')])};
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('signjubo-')&&n!==V).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{const k=await caches.keys(),old=k.some(n=>n.startsWith('signjubo-'));await Promise.all(k.filter(n=>/^sign(jubo|bo)-/.test(n)&&n!==V).map(n=>caches.delete(n)));await self.clients.claim();
+if(old)for(const c of await self.clients.matchAll({type:'window'}))c.navigate(c.url).catch(()=>{});})()));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
-e.respondWith(caches.open(V).then(async c=>{const key=e.request.mode==='navigate'&&!u.pathname.endsWith('/privacy.html')?'./':e.request;const m=await c.match(key);if(m)return m;const r=await fetch(e.request);if(r.ok&&r.status===200)c.put(key,r.clone());return r;}));});
+const page=e.request.mode==='navigate',fresh=page||/\\.(js|css|html|webmanifest)$/.test(u.pathname),key=page&&!u.pathname.endsWith('/privacy.html')?'./':e.request;
+e.respondWith(caches.open(V).then(async c=>{const get=async()=>{const r=await fetch(page?u.href:e.request,fresh?{cache:'no-cache'}:{});if(r.ok&&r.status===200)c.put(key,r.clone());return r;};
+if(!fresh)return await c.match(key)||get();try{return await get();}catch(x){const m=await c.match(key);if(m)return m;throw x;}}));});
 `);
 console.log('web/dist', files.length + 1, 'files', (files.reduce((s, f) => s + fs.statSync(path.join(out, f)).size, 0) / 1e6).toFixed(1) + ' MB');
