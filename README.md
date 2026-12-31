@@ -11,6 +11,7 @@ Take a photo of a building, see a real 3D sign on it at real size, and get the f
 - Finds the wall in your photo and suggests a sign size and position. You can type the real storefront width to correct the scale.
 - 12 sign types: channel letters, trimless, reverse channel (halo), open-face neon, marquee, flat cut-out, LED neon, lightbox, push-through, panel, blade and awning.
 - 30 free fonts for English signs, 6 for Korean, and 37 symbols. Or upload your own logo as SVG, PNG or JPG.
+- Minimum stroke and letter height for each sign type, from published fabricator guides. Sizes that cannot be built are raised or blocked.
 - Day and night views, photo and 3D views, millimetres and feet.
 - Shop files: PDF drawing, DXF, SVG, GLB, a spec sheet (CSV) and a preview image.
 - Your photos stay on your device. There is no server.

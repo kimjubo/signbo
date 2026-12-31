@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFExporter } from '../vendor/addons/exporters/GLTFExporter.js';
 import { scalePolys, textPolys, bboxOf, centerlines } from './art.js';
 import { artWidth, signHeight, isBoard, boardShape, buildSign, bulbSpots, KINDS, LIGHTS, MOUNTS, LEDS, FINISHES, RACEWAY, BACKER_D, HALO, backerPad, baseZ, projection, usesLed, valance, slope } from './sign.js';
+import { build } from './limits.js';
 import { T, lang, both, imperial, today } from './i18n.js';
 
 const area = l => { let a = 0; for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += l[j][0] * l[i][1] - l[i][0] * l[j][1]; return Math.abs(a / 2); };
@@ -10,6 +11,7 @@ const perim = l => l.reduce((s, p, i) => { const q = l[(i + 1) % l.length]; retu
 const enc = new TextEncoder(), T_ = T; // toPDF 안에서는 T 가 도면 위쪽 좌표다
 
 export function fabData(sign, art) { // mm
+  const made = build(sign, art);
   const aw = artWidth(sign, art), k = aw * 1000, faces = scalePolys(art.polys, k), h = signHeight(sign, art), H = h * 1000, rect = (w, h) => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
   const board = isBoard(sign.kind) ? boardShape(sign).getPoints(24).map(p => [p.x * 1000, p.y * 1000]) : null, letter = !isBoard(sign.kind);
   const cut = art.photo || sign.kind === 'neon' ? [] : faces, cl = art.photo ? [] : centerlines(art) || [];
@@ -20,7 +22,7 @@ export function fabData(sign, art) { // mm
     raceway: letter && sign.mount === 'raceway' ? rect(sign.w * 960, Math.min(RACEWAY({ h }).h, h * .7) * 1000) : null, backer: letter && (sign.mount === 'backer' || sign.kind === 'neon') ? rect((sign.w + 2 * pad) * 1000, (h + 2 * pad) * 1000) : null,
     faceArea: cut.reduce((s, p) => s + area(p.outer) - p.holes.reduce((a, h) => a + area(h), 0), 0) / 1e6,
     cutLen: cut.reduce((s, p) => s + perim(p.outer) + p.holes.reduce((a, h) => a + perim(h), 0), 0) / 1000, pieces: cut.length,
-    tubeLen: tubes.reduce((s, t) => s + (t.closed ? perim(t.pts) : t.pts.reduce((a, p, i) => i ? a + Math.hypot(p[0] - t.pts[i - 1][0], p[1] - t.pts[i - 1][1]) : 0, 0)), 0) / 1000, stroke: art.photo ? 0 : (art.stroke || 0) * k, boardArea: board ? area(board) / 1e6 : 0,
+    tubeLen: tubes.reduce((s, t) => s + (t.closed ? perim(t.pts) : t.pts.reduce((a, p, i) => i ? a + Math.hypot(p[0] - t.pts[i - 1][0], p[1] - t.pts[i - 1][1]) : 0, 0)), 0) / 1000, stroke: art.photo ? 0 : (art.stroke || 0) * k, thin: made.thin * 1000, solid: made.solid, boardArea: board ? area(board) / 1e6 : 0,
   };
 }
 
@@ -58,7 +60,7 @@ export function specRows(s, fab, cal) {
   if (fab.raceway) r.push([T('Raceway size'), `${mm(fab.raceway[1][0] * 2)} x ${mm(fab.raceway[2][1] * 2)} x ${mm(RACEWAY({ h: 1 }).d * 1000)} mm`]); if (fab.backer) r.push([T('Backer panel'), `${mm(fab.backer[1][0] * 2)} x ${mm(fab.backer[2][1] * 2)} mm`]);
   if (!['neon', 'awning'].includes(s.kind)) r.push([T('Finish'), T(FINISHES[s.finish])]);
   if (fab.faces.length) r.push([T('Face area'), m2(fab.faceArea)], [T('Cut length'), mlen(fab.cutLen)], [T('Pieces'), String(fab.pieces)]);
-  if (fab.stroke && !isBoard(s.kind)) r.push([T('Stroke width'), `${T('about')} ${b(fab.stroke)}`]);
+  if (fab.stroke && !isBoard(s.kind)) r.push([T('Stroke width'), `${T('about')} ${b(fab.stroke)}`]); if (fab.thin) r.push([T('Thinnest line'), `${T('about')} ${b(fab.thin)}`]); if (fab.solid) r.push([T('Thin picture parts'), T('Cut solid, no LEDs')]);
   if (fab.tubes.length) r.push([T('Tube length'), mlen(fab.tubeLen)]); if (fab.bulbs.length) r.push([T('Bulbs'), `${fab.bulbs.length}, ${T('at {0} spacing', mm(fab.bulbGap) + ' mm')}`]);
   if (!isBoard(s.kind) && !['flat', 'neon'].includes(s.kind) && fab.faces.length) r.push([T('Return material'), m2(fab.cutLen * s.depth)]); if (fab.board) r.push([T(s.kind === 'awning' ? 'Slope fabric' : 'Box or panel area'), m2(fab.boardArea) + (s.kind === 'blade' ? ' ' + T('per side') : '')]);
   r.push([T(s.kind === 'neon' ? 'Tube' : 'Letter color'), s.keepColor && s.content.type === 'file' ? T('Original colors') : s.color.toUpperCase()]); if (!['neon', 'awning'].includes(s.kind)) r.push([T('Return color'), s.sideColor.toUpperCase()]); if (K.trim) r.push([T('Trim cap color'), (s.trimColor || s.sideColor).toUpperCase()]); if (fab.board || fab.raceway || (fab.backer && s.kind !== 'neon')) r.push([T(s.kind === 'awning' ? 'Fabric' : 'Panel color'), s.boardColor.toUpperCase()]);

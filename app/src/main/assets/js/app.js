@@ -1,6 +1,7 @@
 import * as G from './geom.js';
 import { buildArt, centerlines, FONTS, SYMBOLS, subFonts } from './art.js';
 import { KINDS, LIGHTS, MOUNTS, LEDS, FINISHES, SHAPES, buildSign, signHeight, isBoard, usesLed, migrate, artWidth, frontZ, projection } from './sign.js';
+import { build, smallest } from './limits.js';
 import { Stage } from './scene.js';
 import { T, lang, imperial, dim, chip, len, U, store, translate, today } from './i18n.js';
 import * as gmail from './gmail.js';
@@ -143,7 +144,21 @@ async function refresh({ reart = false, resize = false } = {}) {
   const s = P.sign, my = ++seq, key = JSON.stringify(s.content);
   if (reart || key !== artKey) { const a = await buildArt(s.content); if (my !== seq) return; if (!a) { stage.setSign(null); art = null; $('#dims').innerHTML = ''; return; } art = a; artKey = key; resize = true; }
   if (!art) return; if (resize && s.auto) applyRecommend(); if (!isBoard(s.kind)) s.h = s.w / art.aspect;
-  P.at = G.worldToPixel(P.cal, s.x, s.y); stage.focus = { x: s.x, y: s.y }; stage.setNight(night); stage.setSign(buildSign(s, art, night, { wall: stage.wall?.material.uniforms })); save();
+  hold(); P.at = G.worldToPixel(P.cal, s.x, s.y); stage.focus = { x: s.x, y: s.y }; stage.setNight(night); stage.setSign(buildSign(s, art, night, { wall: stage.wall?.material.uniforms })); save();
+}
+// 만들 수 없는 크기는 만들 수 있는 가장 작은 크기로 올린다. 벽에 안 들어가면 그대로 두고 다른 방법을 안내한다
+const fitsWall = (s, [w, h]) => s.kind === 'blade' ? w <= 1.2 && h <= Math.min(3.5, P.cal.wall.y1) : w <= wallW() + .005 && h <= P.cal.wall.y1;
+let held = 0; // 최소 크기로 올려 놓은 폭
+function hold() {
+  const s = P.sign; if (build(s, art).ok) return; const m = smallest(s, art); if (!fitsWall(s, m)) return;
+  const h0 = signHeight(s, art), wall = P.cal.wall, was = s.w; [s.w, s.h] = m; held = s.w; const h = signHeight(s, art), half = s.w / 2; s.y += (h - h0) / 2; if (s.y + h / 2 > wall.y1) s.y = Math.max(h / 2, wall.y1 - h / 2);
+  if (s.kind !== 'blade' && s.x - half < wall.x0 !== s.x + half > wall.x1) s.x = clamp(s.x, wall.x0 + half, wall.x1 - half); toast(T(s.w > was ? 'Set to {0} wide, the smallest this sign can be built.' : 'Set to the smallest size this sign can be built.', dim(s.w)));
+}
+// 이 글자로 이 벽에 만들 수 있는 다른 종류
+const canKinds = () => Object.keys(KINDS).filter(k => { if (k === P.sign.kind) return false; const s = { ...P.sign, content: { ...P.sign.content } }; setKind(s, k); if (k === 'blade') { s.w = .7; s.h = .7; } else if (isBoard(k)) { s.w = Math.min(s.w, wallW()); s.h = Math.min(.9, P.cal.wall.y1); } return build(s, art).ok || fitsWall(s, smallest(s, art)); });
+function cannot() { // 못 만들면 이유와 필요한 크기
+  const s = P.sign, b = build(s, art); if (b.ok) return ''; const [w] = smallest(s, art), r = b.rule;
+  return T("This can't be built as {0}.", T(KINDS[s.kind].name)) + ' ' + (b.why === 'height' ? T('Letters must be at least {0} tall, and yours are {1}.', dim(r.height), dim(b.height)) : b.why === 'stroke' ? T('The thinnest line must be at least {0}, and yours is {1}.', dim(r.stroke), dim(b.thin)) : T('The thin parts of the picture are too narrow to cut.')) + ' ' + (isFinite(w) ? T('It would need to be {0} wide, more than your wall allows.', dim(w)) + ' ' : '') + T('Use a bolder font, fewer letters, or another type.');
 }
 let soonQ = 0; const soon = () => { soonQ ||= requestAnimationFrame(() => { soonQ = 0; refresh(); }); }; // 끄는 동안은 한 화면에 한 번만
 const snap = () => { const j = JSON.stringify(P.sign); if (undo.at(-1) !== j) undo.push(j); if (undo.length > 40) undo.shift(); };
@@ -183,7 +198,7 @@ function gestures(el) {
     document.activeElement?.blur(); if (stage.view !== 'photo' || !art) return; const p = xy(e); ptr.set(e.pointerId, p); el.setPointerCapture(e.pointerId);
     if (ptr.size === 2) { ges = { t: 'pinch', ...span(), z: stage.zoom, pan: [...stage.pan] }; return; }
     const s = P.sign, h = signHeight(s, art), w = stage.hitWall(...p, grabZ(s)), c = cornerPx();
-    if (s.kind !== 'blade' && Math.hypot(c[0] - p[0], c[1] - p[1]) < 34) { snap(); ges = { t: 'size', w: s.w, h: s.h, x: s.x, y: s.y, p: w }; }
+    if (s.kind !== 'blade' && Math.hypot(c[0] - p[0], c[1] - p[1]) < 34) { snap(); ges = { t: 'size', min: !isBoard(s.kind) && build(s, art).ok ? Math.max(.15, smallest(s, art)[0]) : .15, w: s.w, h: s.h, x: s.x, y: s.y, p: w }; }
     else if (w && Math.abs(w[0] - s.x) < Math.max(s.w / 2, .3) + .15 && Math.abs(w[1] - s.y) < h / 2 + .2) { snap(); ges = { t: 'move', x: s.x, y: s.y, p: w }; }
     else ges = { t: 'pan', p, pan: [...stage.pan] };
   });
@@ -193,7 +208,7 @@ function gestures(el) {
     if (ges.t === 'pan') { stage.pan = [ges.pan[0] + p[0] - ges.p[0], ges.pan[1] + p[1] - ges.p[1]]; limitPan(); stage.draw(); return; }
     const w = stage.hitWall(...p, grabZ(s)); if (!w || !ges.p) return;
     if (ges.t === 'move') { const W = P.cal.wall, cx = (W.x0 + W.x1) / 2; s.x = clamp(ges.x + w[0] - ges.p[0], W.x0 - 3, W.x1 + 3); if (s.kind !== 'blade' && Math.abs(s.x - cx) < .06) s.x = cx; s.y = clamp(ges.y + w[1] - ges.p[1], signHeight(s, art) / 2 - (P.cal.base || 0), 30); s.auto = false; stage.sign.position.set(s.x, s.y, 0); stage.draw(); }
-    if (ges.t === 'size') { const k = clamp((w[0] - (ges.x - ges.w / 2)) / ges.w, .1, 8); s.w = clamp(ges.w * k, .15, 20); const r = s.w / ges.w; s.h = ges.h * r; s.x = ges.x - ges.w / 2 + s.w / 2; s.y = ges.y + ges.h / 2 - s.h / 2; s.auto = false; stage.sign.scale.set(r, r, 1); stage.sign.position.set(s.x, s.y, 0); stage.draw(); }
+    if (ges.t === 'size') { const k = clamp((w[0] - (ges.x - ges.w / 2)) / ges.w, .1, 8); s.w = clamp(ges.w * k, ges.min, 20); const r = s.w / ges.w; s.h = ges.h * r; s.x = ges.x - ges.w / 2 + s.w / 2; s.y = ges.y + ges.h / 2 - s.h / 2; s.auto = false; stage.sign.scale.set(r, r, 1); stage.sign.position.set(s.x, s.y, 0); stage.draw(); }
   });
   const end = e => { ptr.delete(e.pointerId); const t = ges?.t; if (!ptr.size) ges = null; else if (t === 'pinch') { const [p] = ptr.values(); ges = { t: 'pan', p: [...p], pan: [...stage.pan] }; } if (t === 'size' || t === 'move') refresh().then(renderTab); };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
@@ -213,9 +228,10 @@ export function checks() {
   if (s.kind !== 'blade' && s.w > W * .8 + .005) out.push(T('Wider than 80% of the storefront ({0}).', len(W * .8)));
   if (s.kind === 'blade' || s.kind === 'awning') { if (low < ft - .005) out.push(T('Hangs lower than {0} over the walkway.', len(ft))); if (s.kind === 'blade' && pr > .92) out.push(T('Sticks out more than {0} from the wall.', len(.914))); }
   else if (pr > .457) out.push(T('Sticks out {0}. Wall signs usually stay under {1}.', dim(pr), dim(.457)));
-  if (['channel', 'trimless', 'reverse', 'openface', 'marquee'].includes(s.kind) && s.light !== 'none' && !art.photo) { centerlines(art); const sw = (art.stroke || 0) * s.w, th = textH(); if (th < .2) out.push(T('Letters are {0} tall. Lit channel letters usually start at {1}.', dim(th), dim(.2032))); else if (sw && sw < .019) out.push(T('Strokes are about {0} wide. LEDs usually need at least {1}, so pick a bolder font or go bigger.', dim(sw), dim(.01905))); }
   return out;
 }
+const cantBox = bad => { if (!bad) return ''; const l = canKinds(); return `<p class="note warn" style="margin-bottom:14px">${bad}</p>` + (l.length && tab === 'size' ? grp(T('Types that work here'), cards('data-kind', l.map(k => [k, 'kind-' + k, T(KINDS[k].name)]))) : ''); };
+const limitNote = (s, b) => (b.rule.stroke ? T('Smallest this type can be built: letters {0} tall, lines {1} thick.', dim(b.rule.height), dim(b.rule.stroke)) : T('Smallest this type can be built: letters {0} tall.', dim(b.rule.height))) + (b.solid ? ' ' + T('Thin parts of the picture have no room for LEDs, so they are cut solid.') : '');
 const law = () => T('These are common examples, not your local law. Check your city sign code.');
 function renderTab() {
   if (!P?.sign) return; $$('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab)); const s = P.sign, c = s.content, K = KINDS[s.kind], el = $('#tab'), same = el.dataset.t === tab, top = same ? el.scrollTop : 0, hs = same ? [...el.querySelectorAll('.hs')].map(e => e.scrollLeft) : []; el.dataset.t = tab; let h = '';
@@ -227,11 +243,12 @@ function renderTab() {
     grp(T('Picture'), (t.symbol ? `<div class="hs" style="margin-bottom:8px">${[['side', T('Beside')], ['top', T('On top')]].map(([k, n]) => `<button class="chip" data-c="layout" data-v="${k}" aria-pressed="${(t.layout || 'side') === k}">${n}</button>`).join('')}</div>` : '') + `<div class="icons"><button data-c="symbol" data-v="" aria-pressed="${!t.symbol}">${T('None')}</button>${Object.entries(SYMBOLS).map(([k, d]) => `<button data-c="symbol" data-v="${k}" aria-pressed="${t.symbol === k}" aria-label="${k.replace('-', ' ')}"><svg viewBox="0 0 256 256"><path d="${d}"/></svg></button>`).join('')}</div>`); }
   if (tab === 'logo') h = (c.type === 'file' ? `<div class="up"><img src="${c.data}" alt=""><div><b>${esc(c.name)}</b><span class="note">${art?.photo ? T("Couldn't separate the background, so this is a full-picture sign.") : T('Made {0} pieces.', art?.polys.length ?? 0)}</span></div></div>` : '') + `<div class="grp"><button class="btn" style="width:100%" data-act="logo">${T(c.type === 'file' ? 'Upload another file' : 'Upload a logo')}</button>${note(T('{0}. Plain backgrounds are removed for you.', 'SVG, PNG, JPG, WEBP' + (native ? ', PDF, AI' : '')))}</div>` + (c.type === 'file' ? grp(T('Color'), chips('keepColor', [['true', T('Original colors')], ['false', T('One color')]], s.keepColor)) + (/svg/.test(c.mime) ? '' : grp(T('Background'), `<div class="hs"><button class="chip" data-cut="1" aria-pressed="${c.cut !== false}">${T('Remove')}</button><button class="chip" data-cut="0" aria-pressed="${c.cut === false}">${T('Keep')}</button></div>`)) : '');
   if (tab === 'light') h = grp(T('Lighting'), chips('light', K.lights.map(l => [l, T(LIGHTS[l].name)]), s.light) + note(T(LIGHTS[s.light].desc))) + (usesLed(s) ? grp(T('LED color'), `<div class="hs">${LEDS.map(([v, n]) => `<button class="led" data-color="lightColor" data-v="${v}" aria-pressed="${s.lightColor.toUpperCase() === v}"><i style="background:${v}"></i>${T(n)}</button>`).join('')}</div>`) : '') + (s.kind === 'neon' ? grp(T('Tube'), swatches('color', s.color)) : '');
-  if (tab === 'size') { const W = wallW(), sh = signHeight(s, art), w = checks(), why = !rec ? T('Standard starting size for this type.') : rec.found ? T('Fits the clear wall area of {0} x {1}, away from windows and doors.', len(rec.band.w), len(rec.band.h)) : T("Couldn't find a clear wall area, so it's sized to the storefront width.");
-    h = `<div class="grp rec"><button class="chip" data-act="rec" aria-pressed="${!!s.auto}">${T('Suggested size')}</button><span class="note">${s.auto ? why : T('You changed the size.')}</span></div>` + (w.length ? `<p class="note warn" style="margin-bottom:14px">${w.join(' ')} ${law()}</p>` : '') +
-      range('w', T('Width'), s.w, .2, Math.max(s.w, s.kind === 'blade' ? 1.5 : Math.max(2, W * 1.1)).toFixed(2), .01) + (K.board ? range('h', T('Height'), s.h, .15, Math.max(s.h, s.kind === 'blade' ? 3.5 : 2), .01) : '') + range('depth', T(s.kind === 'awning' ? 'Projection' : 'Depth'), s.depth, s.kind === 'awning' ? .3 : .005, s.kind === 'awning' ? 2 : .4, .001) + range('y', T('Bottom of sign above ground'), (s.y - sh / 2 + (P.cal.base || 0)).toFixed(2), 0, Math.max(6, P.cal.wall.y1 + (P.cal.base || 0), s.y + (P.cal.base || 0)).toFixed(2), .01) + note(T('Reads well from about {0} away.', len(Math.max(1, Math.round(textH() * 120)), 0))); }
+  if (tab === 'size') { const W = wallW(), sh = signHeight(s, art), w = checks(), bad = cannot(), B = build(s, art), why = s.w === held ? T('Raised to the smallest size that can be built.') : !rec ? T('Standard starting size for this type.') : rec.found ? T('Fits the clear wall area of {0} x {1}, away from windows and doors.', len(rec.band.w), len(rec.band.h)) : T("Couldn't find a clear wall area, so it's sized to the storefront width.");
+    h = cantBox(bad) + `<div class="grp rec"><button class="chip" data-act="rec" aria-pressed="${!!s.auto}">${T('Suggested size')}</button><span class="note">${bad ? '' : s.auto || s.w === held ? why : T('You changed the size.')}</span></div>` + (w.length ? `<p class="note warn" style="margin-bottom:14px">${w.join(' ')} ${law()}</p>` : '') +
+      range('w', T('Width'), s.w, !K.board && !bad ? Math.min(s.w, Math.max(.2, smallest(s, art)[0])) : .2, Math.max(s.w, s.kind === 'blade' ? 1.5 : Math.max(2, W * 1.1)).toFixed(2), .01) + (K.board ? range('h', T('Height'), s.h, .15, Math.max(s.h, s.kind === 'blade' ? 3.5 : 2), .01) : '') + range('depth', T(s.kind === 'awning' ? 'Projection' : 'Depth'), s.depth, s.kind === 'awning' ? .3 : .005, s.kind === 'awning' ? 2 : .4, .001) + range('y', T('Bottom of sign above ground'), (s.y - sh / 2 + (P.cal.base || 0)).toFixed(2), 0, Math.max(6, P.cal.wall.y1 + (P.cal.base || 0), s.y + (P.cal.base || 0)).toFixed(2), .01) + (bad || art.photo ? '' : note(limitNote(s, B))) + note(T('Reads well from about {0} away.', len(Math.max(1, Math.round(textH() * 120)), 0))); }
   if (tab === 'color') { const bl = K.board ? (s.kind === 'awning' ? 'Fabric' : s.kind === 'panel' ? 'Panel' : 'Box face') : s.mount === 'raceway' ? 'Raceway' : s.mount === 'backer' ? 'Backer panel' : '', fin = s.kind === 'neon' || s.kind === 'awning' || K.open || s.kind === 'cabinet' ? [] : ['gloss', 'matte', 'metal', ...(['flat', 'panel', 'blade'].includes(s.kind) ? ['wood'] : [])];
     h = (c.type === 'file' && s.keepColor ? '' : grp(T(s.kind === 'neon' ? 'Tube' : K.open ? 'Inside' : K.board ? 'Letters' : 'Face'), swatches('color', s.color))) + (bl ? grp(T(bl), swatches('boardColor', s.boardColor)) : '') + (s.kind === 'neon' || s.kind === 'awning' ? '' : grp(T('Sides (returns)'), swatches('sideColor', s.sideColor))) + (K.trim ? grp(T('Trim cap'), swatches('trimColor', s.trimColor)) : '') + (fin.length ? grp(T('Finish'), chips('finish', fin.map(f => [f, T(FINISHES[f])]), s.finish)) : ''); }
+  if (['style', 'text', 'logo'].includes(tab) && art) h = cantBox(cannot()) + h;
   el.innerHTML = h; el.scrollTop = top; el.querySelectorAll('.hs').forEach((e, i) => { e.scrollLeft = hs[i] || 0; }); if (!same) for (const e of el.querySelectorAll('.card[aria-pressed=true]')) e.parentNode.scrollLeft = e.offsetLeft - 60;
 }
 const textH = () => { const m = art.polys.filter(p => p.role === 'main' || p.role === 'logo'); if (!m.length) return signHeight(P.sign, art); let a = 1e9, b = -1e9; for (const p of m) for (const q of p.outer) { a = Math.min(a, q[1]); b = Math.max(b, q[1]); } return (b - a) * artWidth(P.sign, art); };
@@ -255,9 +272,10 @@ $('#tab').addEventListener('click', e => {
 });
 const setColor = (s, k, v) => { s[k] = v; if (k === 'color') { s.symbolColor = s.subColor = null; } };
 const toText = s => { s.content = { ...textBackup }; s.keepColor = false; };
+const warnText = () => { if (tab !== 'text' || !art) return; const el = $('#tab'), b = cantBox(cannot()), o = el.querySelector(':scope > .warn'); if (o) o.remove(); if (b) el.insertAdjacentHTML('afterbegin', b); }; // 쓰는 중인 칸은 건드리지 않고 경고만 바꾼다
 let inT; $('#tab').addEventListener('input', e => {
   const d = e.target.dataset, s = P.sign;
-  if (d.text) { clearTimeout(inT); const v = e.target.value; if (!inT) snap(); inT = setTimeout(() => { inT = 0; if (s.content.type !== 'text') toText(s); s.content = { ...s.content, [d.text]: v }; textBackup = s.content; refresh(); $$('.fonts b').forEach(b => { b.textContent = s.content.main.trim() || 'Your Name'; }); }, 260); }
+  if (d.text) { clearTimeout(inT); const v = e.target.value; if (!inT) snap(); inT = setTimeout(() => { inT = 0; if (s.content.type !== 'text') toText(s); s.content = { ...s.content, [d.text]: v }; textBackup = s.content; refresh().then(warnText); $$('.fonts b').forEach(b => { b.textContent = s.content.main.trim() || 'Your Name'; }); }, 260); }
   if (d.pick) { setColor(s, d.pick, e.target.value.toUpperCase()); soon(); }
   if (d.range) { const v = +e.target.value; if (!e.target.dataset.on) { snap(); e.target.dataset.on = 1; } if (d.range === 'y') s.y = v - (P.cal.base || 0) + signHeight(s, art) / 2; else { const bottom = s.y - signHeight(s, art) / 2; s[d.range] = v; if (s.shape === 'pill' && s.kind === 'blade' && d.range !== 'depth') s.w = s.h = v; if (d.range === 'h') s.y = bottom + s.h / 2; } if (d.range !== 'depth') s.auto = false; $(`[data-out=${d.range}]`).textContent = dim(v); soon(); }
 });
@@ -265,7 +283,7 @@ $('#tab').addEventListener('change', e => { if (e.target.dataset.range || e.targ
 
 // ---------- 도감 ----------
 function openGuide() {
-  guideFrom = screen; const li = o => `<dl>${Object.values(o).map(v => `<dt>${T(v.name)}</dt><dd>${T(v.desc)}</dd>`).join('')}</dl>`, W = [['Return', 'The side wall of a letter. Common depths are 3 and 5 in (76 and 127 mm).'], ['Trim cap', 'The edging that holds the acrylic face to the metal sides.'], ['Stroke', 'How thick the lines of a letter are. LEDs need about 3/4 in (19 mm) or more.'], ['Halo gap', 'Space behind a back-lit letter. About 1 1/2 in (38 mm) gives an even glow.'], ['Retainer', 'The frame that holds the face of a lightbox.'], ['Color temperature', 'How warm or cool white light looks. 3000K is warm, 6500K is cool.'], ['DXF', 'The cutting file a CNC router or laser reads.']].map(([name, desc]) => ({ name, desc }));
+  guideFrom = screen; const li = o => `<dl>${Object.values(o).map(v => `<dt>${T(v.name)}</dt><dd>${T(v.desc)}</dd>`).join('')}</dl>`, W = [['Return', 'The side wall of a letter. Common depths are 3 and 5 in (76 and 127 mm).'], ['Trim cap', 'The edging that holds the acrylic face to the metal sides.'], ['Stroke', 'How thick the lines of a letter are. Each sign type has a minimum, shown in the Size tab.'], ['Halo gap', 'Space behind a back-lit letter. About 1 1/2 in (38 mm) gives an even glow.'], ['Retainer', 'The frame that holds the face of a lightbox.'], ['Color temperature', 'How warm or cool white light looks. 3000K is warm, 6500K is cool.'], ['DXF', 'The cutting file a CNC router or laser reads.']].map(([name, desc]) => ({ name, desc }));
   $('#guidebody').innerHTML = `<h2>${T('Sign types')}</h2><div class="gkinds">${Object.entries(KINDS).map(([k, v]) => `<article><img src="thumbs/kind-${k}.jpg" alt="" width="264" height="176" loading="lazy"><h3>${T(v.name)}</h3><p>${T(v.desc)}</p>${guideFrom === 'edit' ? `<button class="chip" data-use="${k}">${T('Use this type')}</button>` : ''}</article>`).join('')}</div><h2>${T('Ways to light it')}</h2>${li(LIGHTS)}<h2>${T('Ways to mount it')}</h2>${li(MOUNTS)}<h2>${T('Parts and words')}</h2>${li(W)}`; show('guide'); $('#guidebody').scrollTop = 0;
 }
 
@@ -290,7 +308,7 @@ async function deliver(name, mime, data, title) { if (native) return native.shar
 let pack = null;
 const money = n => '$' + (n % 1 ? n.toFixed(2) : n);
 async function openMaker() {
-  if (!art) return toast(T('Add a name or a logo first.'));
+  if (!art) return toast(T('Add a name or a logo first.')); if (cannot()) { tab = 'size'; $('#tab').dataset.t = ''; renderTab(); return toast(T("This size can't be built. See the Size tab.")); }
   await work(T('Preparing drawings'), async () => { const F = await import('./fab.js'), fab = F.fabData(P.sign, art), [day, night2] = [false, true].map(shotAt), shot = night ? night2 : day, w = checks(), li = (n, d) => `<li>${n}<span>${T(d)}</span></li>`; pack = { F, fab, shot, day, night: night2 }; relight();
     $('#makerbody').innerHTML = `<img class="shot" src="${shot}" alt="${T('Composite photo')}"><div class="intro"><h2>${esc(nameOf(P.sign))}</h2>` + (P.cal.basis === 'known' ? '' : `<p class="note warn">${T(P.cal.basis === 'ground' ? 'Sizes come from the photo. The sign shop must measure on site before building.' : "The ground wasn't visible, so sizes are placeholders. Enter your storefront width before sending.")}</p>`) + (w.length ? `<p class="note warn">${w.join(' ')} ${law()}</p>` : '') +
       `</div><div class="detail"><h2>${T('Specs')}</h2><table class="spec">${F.specRows(P.sign, fab, P.cal, art).map(r => `<tr><td>${esc(r[0]).replace(' x ', ' × ')}</td><td>${esc(r[1]).replace(' x ', ' × ').replace('m2', 'm²')}</td></tr>`).join('')}</table><h2>${T("What's inside")}</h2><ul class="files">${li('drawing.pdf', 'Dimensions and specs, A3')}${fab.faces.length || fab.board || fab.tubes.length ? li('cut.dxf', 'CNC and laser, true size in mm') + li('cut.svg', 'For Illustrator') : ''}${li('model.glb', '3D model, true size')}${li('specs.csv', 'Table for quotes')}${li('preview.jpg', 'How it looks installed')}${P.sign.content.type === 'file' ? li(T('Original logo'), 'Your file as uploaded') : ''}</ul></div>`;

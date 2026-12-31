@@ -27,3 +27,21 @@
 
 글꼴은 OFL, 그림은 Phosphor Icons(MIT). 원문은 assets 안에 있다.
 샘플 사진은 Unsplash의 [Maria Lupan](https://unsplash.com/photos/x2SdB_gN6wo). 스톡 사진 원본은 재배포가 막히니 저장소에 넣지 않는다. 대표 그림은 `test/hero.dev.js`로 다시 만든다.
+
+## 제작 한계
+
+`js/limits.js`가 글자의 가장 가는 곳과 글자 높이를 재서 아래 값보다 작으면 만들 수 있는 가장 작은 크기로 올린다. 벽에 안 들어가면 제작 파일을 막고 이유와 되는 종류를 보여준다. 업계 공통 규격은 없어서 제작사가 공개한 값 가운데 고른 것이다. 업체마다 다르니 최종 확인은 업체가 한다.
+
+| 종류 | 가장 가는 획 | 글자 높이 | 근거 |
+|---|---|---|---|
+| 채널 글자 | 1.25in (32mm) | 8in (203mm) | [전면 발광 지침](https://coda.io/@adam-doll/design-toolkit/front-lit-channel-letter-guidelines-49) (1.5in 권장), [Sign Media](https://www.signmedia.ca/channel-letters-common-signage-configurations/3/) (8in, 1.5in). [Gemini](https://hub.geminimade.com/knowledge/design-guide-fabricated-aluminum-face-lit)는 2in, 12in로 더 엄격하다 |
+| 오픈 채널 네온, 전구 글자 | 1.25in | 8in | 공개된 값을 못 찾아 채널 글자 값을 썼다 (추정) |
+| 트림리스 | 0.625in (16mm) | 8in | [Gemini](https://hub.geminimade.com/knowledge/design-guide-trimless-channel-aluminum-face-lit). 세리프는 0.75in |
+| 후광 채널 | 1.25in | 6in (152mm) | [후광 지침](https://coda.io/@adam-doll/design-toolkit/halo-lit-channel-letter-guidelines-51) (2in 권장, 1.25in 절대 최소), 높이는 [Gemini](https://hub.geminimade.com/knowledge/design-guide-fabricated-aluminum-halo-lit) |
+| 후광 채널, 조명 없음 | 0.7in (18mm) | 3in (76mm) | 위 Gemini의 3~5in 글자 값 |
+| 평판 글자, 판 간판 | 0.25in (6mm), 1/4in 이하 판은 0.125in | 2in (51mm), 1/2in 이하 판은 0.75in | [Gemini 아크릴](https://hub.geminimade.com/knowledge/design-guide-flat-cut-acrylic), [금속](https://hub.geminimade.com/knowledge/design-guide-flat-cut-metal) |
+| 푸시스루 | 0.375in (10mm) | 2in | [Gemini](https://hub.geminimade.com/knowledge/design-guide-fabricated-metal-push-thru) |
+| LED 네온 | 테두리형만 25mm | 4in (102mm) | [Neon Beach](https://sites.google.com/go2impact.com/neon-beach-customer-support-pr/product-overview/minimum-size). 25mm는 같은 글의 굽힘 간격에서 옮긴 추정 |
+| 라이트박스, 돌출, 어닝 (시트지) | 1/16in (2mm) | 3/8in (10mm) | [Signs101](https://www.signs101.com/threads/cut-vinyl-question.110529) 업자 글 |
+
+그림 기호의 가는 부분은 LED가 안 들어가므로 1/4in 이상이면 통판으로 깎는 것으로 보고 사양에 적는다.
