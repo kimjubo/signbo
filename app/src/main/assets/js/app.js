@@ -298,23 +298,25 @@ async function openMaker() {
 // ---------- 받기 / 메일에 첨부 ----------
 let ready = null; // 방금 만든 파일 한 벌
 const zipName = () => `${ready.name}-sign-files.zip`, MIME = { pdf: 'application/pdf', svg: 'image/svg+xml', csv: 'text/csv', jpg: 'image/jpeg' };
-const mailText = () => [T('Sign files: {0}', ready.name), [T('The sign files are attached.'), `${pack.fab.W.toFixed(0)} x ${pack.fab.H.toFixed(0)} mm`, P.cal.basis === 'known' ? '' : T('Sizes come from a photo. Please measure on site before building.')].filter(Boolean).join('\n')];
+const today = () => new Date().toLocaleDateString('en-CA'); // 2026-12-31 꼴
+const mailText = () => [`${T('Sign files: {0}', ready.name)} ${today()}`, [T('The sign files are attached.'), `${pack.fab.W.toFixed(0)} x ${pack.fab.H.toFixed(0)} mm`, P.cal.basis === 'known' ? '' : T('Sizes come from a photo. Please measure on site before building.')].filter(Boolean).join('\n')];
 async function savePack() {
   if (native) native.save(zipName(), 'application/zip', b64(ready.zip)); else await deliver(zipName(), 'application/zip', ready.zip, T('Sign shop files'));
   $('#send').close();
 }
 async function mailPack() {
-  const [subject, body] = mailText();
-  if (native) { native.mail(zipName(), 'application/zip', b64(ready.zip), subject, body); $('#send').close(); return; }
+  const [subject, body] = mailText(), pdf = ready.files[0][1], look = [[`${ready.name}-drawing.jpg`, ready.jpg], [`${ready.name}-drawing.pdf`, pdf]]; // 도면은 zip 밖에도 따로 붙여 메일에서 바로 보이게
+  if (native) { native.mail(JSON.stringify([...look, [zipName(), ready.zip]].map(([n, d]) => [n, b64(d)])), subject, body); $('#send').close(); return; }
   if (touch && navigator.canShare) { // 폰 브라우저: 공유 창에서 메일 앱을 고르면 첨부된 채로 열린다. zip 을 막는 브라우저면 보낼 수 있는 파일만
-    const one = [new File([ready.zip], zipName(), { type: 'application/zip' })], some = ready.files.filter(f => MIME[f[0].split('.').pop()]).map(f => new File([f[1]], `${ready.name}-${f[0]}`, { type: MIME[f[0].split('.').pop()] }));
-    const files = [one, some].find(l => l.length && navigator.canShare({ files: l }));
+    const file = ([n, d]) => new File([d], n, { type: MIME[n.split('.').pop()] || 'application/zip' }), one = [...look, [zipName(), ready.zip]].map(file), some = [...look, ...ready.files.slice(1).filter(f => MIME[f[0].split('.').pop()]).map(f => [`${ready.name}-${f[0]}`, f[1]])].map(file);
+    const files = [one, some].find(l => navigator.canShare({ files: l }));
     if (files) { try { await navigator.share({ files, title: subject, text: body }); $('#send').close(); if (files === some) toast(T('This browser only attaches the drawing, SVG, spec table and photo. Download the files to send DXF and 3D too.')); return; } catch (e) { if (e.name === 'AbortError') return; } }
   }
-  // 컴퓨터 브라우저는 웹 페이지가 메일에 파일을 직접 붙일 수 없다: 파일을 받아 두고 메일 쓰기 창을 열어 준다
+  // 컴퓨터 브라우저는 웹 페이지가 메일에 파일을 직접 붙일 수 없다: 도면은 복사해 두고(붙여넣으면 본문에 보인다) zip 은 받아 둔다
+  let copied = false; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': ready.png })]); copied = true; } catch { await deliver(look[0][0], 'image/jpeg', ready.jpg, T('Sign shop files')); } // 복사가 막힌 브라우저면 도면 그림도 파일로
   await deliver(zipName(), 'application/zip', ready.zip, T('Sign shop files'));
-  const s = encodeURIComponent(subject), b = encodeURIComponent(body), a = (n, u, t) => `<a class="btn" href="${esc(u)}"${t ? ' target="_blank" rel="noopener"' : ''}>${n}</a>`;
-  $('#sendmail').innerHTML = `<p>${T('{0} is in your downloads. Open your email and drag the file in.', `<b>${esc(zipName())}</b>`)}</p><div class="via">${a('Gmail', `https://mail.google.com/mail/?view=cm&fs=1&su=${s}&body=${b}`, 1)}${a('Outlook', `https://outlook.live.com/mail/0/deeplink/compose?subject=${s}&body=${b}`, 1)}${a(T('Mail app'), `mailto:?subject=${s}&body=${b}`)}</div>`;
+  const s = encodeURIComponent(subject), b = encodeURIComponent(body + '\n\n'), a = (n, u, t) => `<a class="btn" href="${esc(u)}"${t ? ' target="_blank" rel="noopener"' : ''}>${n}</a>`, key = /Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
+  $('#sendmail').innerHTML = `<p class="todo"><b>${T('The files are not attached yet. Do this:')}</b></p><ol><li>${T('Open your email.')}<div class="via">${a('Gmail', `https://mail.google.com/mail/?view=cm&fs=1&su=${s}&body=${b}`, 1)}${a('Outlook', `https://outlook.live.com/mail/0/deeplink/compose?subject=${s}&body=${b}`, 1)}${a(T('Mail app'), `mailto:?subject=${s}&body=${b}`)}</div></li>${copied ? `<li>${T('Click in the message and press {0}. The drawing appears there.', `<kbd>${key}</kbd>`)}</li>` : ''}<li>${T('Drag {0} from your downloads into the email.', (copied ? [zipName()] : [look[0][0], zipName()]).map(n => `<b>${esc(n)}</b>`).join(', '))}</li></ol>`;
   $('#sendmail').hidden = false; $('#sendmail').scrollIntoView({ block: 'nearest' });
 }
 // 0달러면 바로 통과. 값을 매길 때 앱은 Play Billing, 웹은 결제 서비스를 여기에 붙인다. (Play 는 0원 상품을 못 만든다)
@@ -334,7 +336,7 @@ const act = {
   undo: () => { const j = undo.pop(); if (!j) return toast(T('Nothing to undo.')); P.sign = JSON.parse(j); refresh().then(renderTab); },
   rec: () => change(s => { s.auto = true; }, { resize: true }), logo: async () => { if (native) return native.pickLogo(); const f = await pick('.svg,.png,.jpg,.jpeg,.webp'); if (f) useLogo(f, f.name, f.type || guess(f.name)); },
   photo: () => art && deliver(`${nameOf(P.sign)}.jpg`, 'image/jpeg', stage.snapshot(2400), T('Sign photo')), maker: openMaker,
-  buy: async () => { if (await purchase(PRICE.makerPack)) await work(T('Making drawings and the 3D model'), async () => { ready = await buildPack(); $('#sendmail').hidden = true; $('#send').showModal(); }); },
+  buy: async () => { if (await purchase(PRICE.makerPack)) await work(T('Making drawings and the 3D model'), async () => { ready = await buildPack(); const page = pack.F.pageImage(ready.files[0][1].page), blob = (t, q) => new Promise(r => page.toBlob(r, t, q)); ready.png = await blob('image/png'); ready.jpg = new Uint8Array(await (await blob('image/jpeg', .9)).arrayBuffer()); $('#sendmail').hidden = true; $('#send').showModal(); }); },
   sendclose: () => $('#send').close(), save: savePack, mail: mailPack,
 };
 document.addEventListener('click', async e => {

@@ -97,7 +97,7 @@ export async function toPDF({ sign, art, fab, cal, name, day, night, focus = [.5
   c.push(`${n(K)} 0 0 ${n(K)} 0 0 cm`); box(8, 8, W - 16, H - 16, .5);
   const width = async (t, size) => { const p = await textPolys(String(t), F, size, .01); if (!p.length) return 0; const b = bboxOf(p); return b[2] - b[0]; };
   const rows = specRows(sign, fab, cal), FS = 3.6; let wide = 0; for (const [a, b] of rows) wide = Math.max(wide, await width(a, FS) + await width(b, FS)); const minCol = Math.min(W - 40, wide + 14);
-  const photos = []; for (const shot of [day, night]) { const bin = Uint8Array.from(atob(shot.split(',')[1]), q => q.charCodeAt(0)), i = await createImageBitmap(new Blob([bin], { type: 'image/jpeg' })); photos.push({ bin, w: i.width, h: i.height }); }
+  const photos = []; for (const shot of [day, night]) { const bin = Uint8Array.from(atob(shot.split(',')[1]), q => q.charCodeAt(0)), i = await createImageBitmap(new Blob([bin], { type: 'image/jpeg' })); photos.push({ bin, w: i.width, h: i.height, i }); }
   const sideD = projection(sign) * 1000, extra = fab.backer ? Math.max(0, fab.backer[2][1] * 2 - fab.H) : 0, TB = 17, OX = 8, OY = 8;
   const need = S => [28 + (fab.W + extra) / S + 24 + Math.max(sideD / S, 6) + 8, 34 + (fab.H + extra) / S], sheet = layoutSheet({ aw: W - 16, ah: H - 16 - TB, need, ratio: photos[0].w / photos[0].h, rows: rows.length, minCol, wide: fab.W > fab.H * 1.6 });
   const S = sheet.S, w = fab.W / S, h = fab.H / S, d = sideD / S, [dx, dy, dw, dh] = sheet.draw, [nw, nh] = need(S);
@@ -136,7 +136,18 @@ export async function toPDF({ sign, art, fab, cal, name, day, night, focus = [.5
   const body = enc.encode(c.join('\n')); obj(4, `<</Length ${body.length}>>\nstream\n`, body, '\nendstream');
   for (const [i, img] of photos.entries()) obj(5 + i, `<</Type/XObject/Subtype/Image/Width ${img.w}/Height ${img.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${img.bin.length}>>\nstream\n`, img.bin, '\nendstream');
   const x = len, N = off.length; put(`xref\n0 ${N}\n0000000000 65535 f \n` + off.slice(1).map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<</Size ${N}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
-  return concat(parts);
+  return Object.assign(concat(parts), { page: { ops: c.join('\n'), photos, w: W * K, h: H * K } });
+}
+/** 방금 만든 도면을 그림으로: 위에서 쓴 PDF 명령만 그대로 캔버스에 그린다 (메일 본문용) */
+export function pageImage({ ops, photos, w, h }, long = 1800) {
+  const s = long / Math.max(w, h), cv = document.createElement('canvas'); cv.width = Math.round(w * s); cv.height = Math.round(h * s);
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.setTransform(s, 0, 0, -s, 0, cv.height); g.imageSmoothingQuality = 'high'; g.fillStyle = g.strokeStyle = '#000';
+  let a = [], clip = false; const col = () => `rgb(${a.map(v => Math.round(v * 255)).join()})`, end = () => { if (clip) g.clip(); clip = false; g.beginPath(); };
+  const op = { m: () => g.moveTo(...a), l: () => g.lineTo(...a), h: () => g.closePath(), re: () => g.rect(...a), S: () => { g.stroke(); end(); }, s: () => { g.closePath(); g.stroke(); end(); }, f: () => { g.fill(); end(); }, 'f*': () => { g.fill('evenodd'); end(); }, B: () => { g.fill(); g.stroke(); end(); }, 'B*': () => { g.fill('evenodd'); g.stroke(); end(); },
+    W: () => { clip = true; }, n: end, w: () => { g.lineWidth = a[0]; }, J: () => { g.lineCap = ['butt', 'round', 'square'][a[0]]; }, j: () => { g.lineJoin = ['miter', 'round', 'bevel'][a[0]]; }, RG: () => { g.strokeStyle = col(); }, rg: () => { g.fillStyle = col(); }, cm: () => g.transform(...a), q: () => g.save(), Q: () => g.restore(),
+    Do: () => { g.save(); g.transform(1, 0, 0, -1, 0, 1); g.drawImage(photos[+a[0].slice(2)].i, 0, 0, 1, 1); g.restore(); } };
+  g.beginPath(); for (const t of ops.split(/\s+/)) { if (op[t]) { op[t](); a = []; } else if (t) a.push(t[0] === '/' ? t : +t); }
+  return cv;
 }
 export const toCSV = rows => enc.encode('\ufeff' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n'));
 const concat = a => { const o = new Uint8Array(a.reduce((s, b) => s + b.length, 0)); let i = 0; for (const b of a) { o.set(b, i); i += b.length; } return o; };

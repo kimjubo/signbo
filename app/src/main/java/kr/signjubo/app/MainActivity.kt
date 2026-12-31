@@ -87,10 +87,11 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { startActivity(Intent(this@MainActivity, SaveActivity::class.java).putExtra("path", f.path).putExtra("mime", mime)) }
         }
         /** 메일 앱만 골라 파일을 첨부한 새 메일을 연다. 보내는 건 사용자가 한다 */
-        @JavascriptInterface fun mail(name: String, mime: String, data: String, subject: String, body: String) = background {
-            val f = put(name, data); val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f)
-            val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, subject).putExtra(Intent.EXTRA_TEXT, body).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            send.clipData = android.content.ClipData.newRawUri(name, uri)
+        @JavascriptInterface fun mail(files: String, subject: String, body: String) = background {
+            val list = JSONArray(files); val uris = ArrayList<Uri>()
+            for (i in 0 until list.length()) uris += FileProvider.getUriForFile(this@MainActivity, "$packageName.files", list.getJSONArray(i).let { put(it.getString(0), it.getString(1)) })
+            val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris).putExtra(Intent.EXTRA_SUBJECT, subject).putExtra(Intent.EXTRA_TEXT, body).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = android.content.ClipData.newRawUri(subject, uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
             // mailto 를 받는 앱 = 메일 앱. selector 방식은 최신 안드로이드가 막아서 직접 고른다
             @Suppress("DEPRECATION") val mailers = packageManager.queryIntentActivities(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")), 0).map { it.activityInfo.packageName }.toSet()
             val (ok, rest) = packageManager.queryIntentActivities(send, 0).map { it.activityInfo }.partition { it.packageName in mailers }
