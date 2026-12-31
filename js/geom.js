@@ -172,12 +172,14 @@ export function solveScale(cal, quad, { camH = DEFAULT_CAM_H, knownW = null } = 
   else if (yb < -.04) { D = camH / -yb; basis = 'ground'; }
   else { D = 6 / (x1 - x0); basis = 'guess'; }
   const h = -yb * D; // 아랫변을 Y=0 으로
-  return { ...cal, D, h, basis, wall: { x0: x0 * D, x1: x1 * D, y0: 0, y1: (yt - yb) * D } };
+  // 벽 아랫변이 카메라보다 높거나 비슷하면 땅이 아니라 위층의 한 부분이다. base 는 그 아랫변의 땅 위 높이
+  const base = h < camH * .3 ? camH - h : 0;
+  return { ...cal, D, h, base, basis, wall: { x0: x0 * D, x1: x1 * D, y0: 0, y1: (yt - yb) * D } };
 }
 export const quadFromWall = (cal, w) => [[w.x0, w.y1], [w.x1, w.y1], [w.x1, w.y0], [w.x0, w.y0]].map(p => worldToPixel(cal, p[0], p[1]));
 
 // 처음 보여줄 벽 영역
-export function initialQuad(cal, ground, w, h) {
+export function initialQuad(cal, ground, w, h, sky = null) {
   const unit = { ...cal, D: 1, h: 0 }, m = .05, yb = ground ?? pixelToWall(unit, w / 2, h * .92)?.[1] ?? -.3;
   const mid = pixelToWall(unit, w / 2, h / 2); const y0 = mid ? mid[1] : 0;
   const inside = (x, y) => { const p = worldToPixel(unit, x, y); return p && p[0] > w * m && p[0] < w * (1 - m) && p[1] > h * m && p[1] < h * (1 - m * .3); };
@@ -187,24 +189,39 @@ export function initialQuad(cal, ground, w, h) {
   for (let k = 0; k < 60 && !(inside(x0, yb) || inside(x0, y0)); k++) x0 += (x1 - x0) * .02;
   for (let k = 0; k < 60 && !(inside(x1, yb) || inside(x1, y0)); k++) x1 -= (x1 - x0) * .02;
   let yt = y0; for (let k = 0; k < 400; k++) { if (![[x0, .12], [(x0 + x1) / 2, -.02], [x1, .12]].every(([x, o]) => { const p = worldToPixel(unit, x, yt + .005); return p && p[1] > -h * o; })) break; yt += .005; }
+  if (sky) { // 하늘이 보이면 벽은 지붕선까지만
+    const ys = []; for (let i = 0; i < w; i += 4) { if (!sky[i]) continue; const p = pixelToWall(unit, i, sky[i]); if (p && p[0] > x0 && p[0] < x1 && p[1] > yb) ys.push(p[1]); }
+    const cols = [...Array(w)].filter((_, i) => { if (i % 4) return false; const p = pixelToWall(unit, i, sky[i] || h * .1); return p && p[0] > x0 && p[0] < x1; }).length;
+    if (ys.length > cols * .5) { ys.sort((a, b) => a - b); yt = Math.min(yt, ys[ys.length >> 1]); }
+  }
   if (yt < yb + .1) yt = yb + .4;
   return [[x0, yt], [x1, yt], [x1, yb], [x0, yb]].map(p => worldToPixel(unit, p[0], p[1]));
+}
+
+// 사진 위쪽에서 이어지는 푸른 하늘이 세로줄마다 어디까지 내려오는지 (0 = 하늘 없음)
+export function skyline(rgba, w, h) {
+  const out = new Uint16Array(w), at = (x, y) => (y * w + x) * 4;
+  for (let x = 0; x < w; x++) {
+    let k = at(x, 1), r = rgba[k], g = rgba[k + 1], b = rgba[k + 2]; if (b - r < 18 || r * .3 + g * .59 + b * .11 < 90) continue;
+    let y = 2; for (; y < h; y++) { k = at(x, y); if (Math.abs(rgba[k] - r) + Math.abs(rgba[k + 1] - g) + Math.abs(rgba[k + 2] - b) > 36) break; r += (rgba[k] - r) * .3; g += (rgba[k + 1] - g) * .3; b += (rgba[k + 2] - b) * .3; }
+    if (y > h * .02 && y < h * .8) out[x] = y;
+  }
+  return out;
 }
 
 // ---------- 간판 자리·크기 추천 ----------
 // 창·문처럼 복잡한 곳을 피해 '비어 있는 가로 띠'를 찾는다. 높이 한도는 흔히 만드는 크기(글자 24in, 판 36in)다. 법적 한도가 아니다.
 export const LIMITS = { widthRatio: .8, maxW: 10, h: { letters: .6, board: .9 } };
-export function recommend(cal, g, w, h, kind = 'letters', aspect = 0) {
-  const { x0, x1, y1 } = cal.wall, W = x1 - x0, ppm = Math.min(40, 480 / W), hMax = LIMITS.h[kind] ?? .6;
-  // 사진에 보이는 데까지 위쪽 벽도 찾는다
-  let top = 2.5; for (let y = 2.5; y < 7; y += .05) { let n = 0; for (let k = 0; k < 9; k++) { const p = worldToPixel(cal, x0 + W * (k + .5) / 9, y); if (p && p[1] > 2 && p[0] > 0 && p[0] < w) n++; } if (n < 3) break; top = y; }
-  const yLo = 2.1, yHi = Math.min(Math.max(y1, top), 7), nx = Math.max(8, W * ppm | 0), ny = Math.max(4, (yHi - yLo) * ppm | 0);
-  const fallback = () => { const bw = Math.min(W * LIMITS.widthRatio, LIMITS.maxW); return { x: (x0 + x1) / 2, y: Math.min(2.9, Math.max(y1 - .4, 2.4)), w: bw, h: Math.min(hMax, bw * .2), clear: 0, found: false }; };
+// 간판은 사용자가 잡은 벽 안에만 놓는다. 벽 위(하늘, 윗집)는 보지 않는다.
+export function recommend(cal, g, w, h, kind = 'letters', aspect = 0, sky = null) {
+  const { x0, x1, y1 } = cal.wall, W = x1 - x0, ppm = Math.min(40, 480 / W), base = cal.base || 0, hMax = LIMITS.h[kind] ?? .6;
+  const yLo = base ? 0 : Math.max(0, Math.min(2.1, y1 - 1.2)), yHi = Math.min(y1, 7), nx = Math.max(8, W * ppm | 0), ny = Math.max(4, (yHi - yLo) * ppm | 0);
+  const fallback = () => { const bw = Math.min(W * LIMITS.widthRatio, LIMITS.maxW); const bh = Math.min(hMax, bw * .2, y1 * .8); return { x: (x0 + x1) / 2, y: base || y1 < 1.6 ? y1 / 2 : Math.min(2.9, y1 - bh / 2 - .05), w: bw, h: bh, clear: 0, found: false }; };
   if (yHi - yLo < .4) return finish(fallback());
   const im = new Float32Array(nx * ny), ok = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const p = worldToPixel(cal, x0 + (i + .5) / ppm, yLo + (j + .5) / ppm);
-    if (p && p[0] > 1 && p[1] > 1 && p[0] < w - 2 && p[1] < h - 2) { im[j * nx + i] = g[(p[1] | 0) * w + (p[0] | 0)]; ok[j * nx + i] = 1; }
+    if (p && p[0] > 1 && p[1] > 1 && p[0] < w - 2 && p[1] < h - 2 && !(sky && p[1] < sky[p[0] | 0])) { im[j * nx + i] = g[(p[1] | 0) * w + (p[0] | 0)]; ok[j * nx + i] = 1; }
   }
   const I = new Float64Array((nx + 1) * (ny + 1));
   for (let j = 0; j < ny; j++) for (let i = 0, s = 0; i < nx; i++) {
@@ -225,12 +242,12 @@ export function recommend(cal, g, w, h, kind = 'letters', aspect = 0) {
     for (let bh = hMax; bh >= .2; bh -= .05) {
       const ih = Math.round(bh * ppm); if (ih < 3) break;
       for (let j = 0; j + ih <= ny; j += 1) for (let i = 0; i + iw <= nx; i += Math.max(1, iw / 20 | 0)) {
-        const d = dens(i, j, i + iw, j + ih), off = Math.abs((i + iw / 2) / nx - .5), cy = yLo + (j + ih / 2) / ppm;
+        const d = dens(i, j, i + iw, j + ih), off = Math.abs((i + iw / 2) / nx - .5), cy = yLo + (j + ih / 2) / ppm, eye = base ? 3 : cy;
         // 실제로 들어가는 간판 넓이(비율 반영)로 점수를 준다
         const sw = aspect ? Math.min(bw, bh * aspect) : bw, sh = aspect ? sw / aspect : bh;
         const m = Math.max(1, Math.round(ih * .35)), around = dens(i, Math.max(0, j - m), i + iw, Math.min(ny, j + ih + m));
         const glass = Math.min(1, Math.max(0, (.62 - sum(L, i, j, i + iw, j + ih) / bright) * 5));
-        const s = (1 - glass * .9) * (1 - Math.max(0, 2.75 - cy) * .6) * (1 - Math.min(.5, around * 2)) * Math.pow(sw * sh, .45) * Math.pow(bw / capW, .25) * Math.max(0, 1 - d * 7) * (1 - off * .7) * (1 - Math.max(0, cy - 3.4) * .13);
+        const s = (1 - glass * .9) * Math.max(.05, 1 - Math.max(0, 2.75 - eye) * .6) * (1 - Math.min(.5, around * 2)) * Math.pow(sw * sh, .45) * Math.pow(bw / capW, .25) * Math.max(0, 1 - d * 7) * (1 - off * .7) * Math.max(.05, 1 - Math.max(0, eye - 3.4) * .13) * (base || y1 < 2 ? 1 - Math.abs(cy / y1 - .5) * .5 : 1);
         if (!best || s > best.s) best = { s, x: x0 + (i + iw / 2) / ppm, y: cy, w: bw, h: bh, clear: 1 - d, found: true };
       }
     }

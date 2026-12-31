@@ -20,7 +20,7 @@ const tx = async (mode, f) => { const d = await db; if (!d) return null; const r
 let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 700); };
 async function saveNow() {
   clearTimeout(saveT); if (!P?.sign || !art) return;
-  try { const thumb = stage.snapshot(480); await tx('readwrite', s => s.put({ id: P.id, updated: Date.now(), blob: P.blob, meta: P.meta, quad: P.quad, knownW: P.knownW, camH: P.camH, wcx: P.wcx, sign: P.sign, thumb })); } catch (e) { console.error(e); }
+  try { const thumb = stage.snapshot(480); await tx('readwrite', s => s.put({ id: P.id, updated: Date.now(), blob: P.blob, meta: P.meta, quad: P.quad, knownW: P.knownW, camH: P.camH, wcx: P.wcx, at: P.at, sign: P.sign, thumb })); } catch (e) { console.error(e); }
 }
 async function listProjects() {
   const all = (await tx('readonly', s => s.getAll()) || []).sort((a, b) => b.updated - a.updated); $('#recent').hidden = !all.length;
@@ -45,14 +45,14 @@ async function webPhoto(file) {
 async function loadImage() {
   if (img) URL.revokeObjectURL(img.src); img = new Image(); img.src = URL.createObjectURL(P.blob); await img.decode();
   const W = img.naturalWidth, H = img.naturalHeight, k = Math.min(1, 800 / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k), cv = Object.assign(document.createElement('canvas'), { width: w, height: h }), c = cv.getContext('2d', { willReadFrequently: true });
-  c.imageSmoothingQuality = 'high'; c.drawImage(img, 0, 0, w, h); const g = G.grayFrom(c.getImageData(0, 0, w, h).data, w, h);
-  an = { W, H, k, w, h, g, segs: G.detectSegments(g, w, h) };
+  c.imageSmoothingQuality = 'high'; c.drawImage(img, 0, 0, w, h); const px = c.getImageData(0, 0, w, h).data, g = G.grayFrom(px, w, h);
+  an = { W, H, k, w, h, g, segs: G.detectSegments(g, w, h), sky: G.skyline(px, w, h) };
 }
 const small = c => ({ ...c, f: c.f * an.k, cx: c.cx * an.k, cy: c.cy * an.k });
 const focal = () => P.meta.f ? P.meta.f * an.W / (P.meta.w || an.W) : Math.max(an.W, an.H) * .78;
 function autoFit() {
   const f = focal() * an.k, cx = an.w / 2, cy = an.h / 2, pose = G.estimatePose(an.segs, f, cx, cy, P.meta.up), c = { f, cx, cy, ...pose };
-  const gr = G.estimateGround(c, an.segs, an.g, an.w, an.h); P.quad = G.initialQuad(c, gr, an.w, an.h).map(p => p.map(v => v / an.k)); P.noGround = gr == null; P.pose = { r1: pose.r1, r2: pose.r2, r3: pose.r3 }; P.f = f / an.k; solve();
+  const gr = G.estimateGround(c, an.segs, an.g, an.w, an.h); P.quad = G.initialQuad(c, gr, an.w, an.h, an.sky).map(p => p.map(v => v / an.k)); P.noGround = gr == null; P.pose = { r1: pose.r1, r2: pose.r2, r3: pose.r3 }; P.f = f / an.k; solve();
 }
 function solve(fromQuad) {
   const cx = an.W / 2, cy = an.H / 2;
@@ -130,31 +130,29 @@ function setKind(s, k) { // 종류를 바꾸면 그 종류에 맞는 조명·설
 }
 const lum = h => { const v = parseInt(h.slice(1), 16); return ((v >> 16) * .3 + (v >> 8 & 255) * .59 + (v & 255) * .11) / 255; };
 const wallW = () => P.cal.wall.x1 - P.cal.wall.x0;
+const inWall = (low, h) => { const b = P.cal.base || 0, top = P.cal.wall.y1; return h > top ? top / 2 : clamp(low - b + h / 2, h / 2, top - h / 2); }; // 땅에서 low 만큼 띄우되 잡은 벽 안에
 function applyRecommend() {
   const s = P.sign, c = small(P.cal), w = P.cal.wall, W = wallW();
-  if (s.kind === 'blade') { rec = null; const round = s.shape === 'pill' || art.photo; s.w = round ? .75 : .7; s.h = round ? .75 : clamp(.7 / art.aspect + .16, .45, 1.5); s.y = 2.5 + s.h / 2; const C = P.cal, px = (x, z) => { const d = [x, s.y - C.h, z - C.D], q = [C.r1, C.r2, C.r3], v = [0, 1, 2].map(i => q[0][i] * d[0] + q[1][i] * d[1] + q[2][i] * d[2]); return v[2] > .1 ? C.cx + C.f * v[0] / v[2] : -1; }; s.x = w.x1 - Math.min(.3, W * .05); for (let k = 0; k < 60 && [.1, .12 + s.w].some(z => { const u = px(s.x, z); return u < an.W * .07 || u > an.W * .93; }); k++) s.x -= W * .015; return; }
-  if (s.kind === 'awning') { rec = null; s.w = +Math.min(W * .8, 6).toFixed(2); s.h = .9; s.x = (w.x0 + w.x1) / 2; s.y = 2.45 + s.h / 2; return; }
-  const board = isBoard(s.kind); rec = G.recommend(c, an.g, an.w, an.h, board ? 'board' : 'letters', board && !art.photo ? art.aspect * 1.35 : art.aspect);
+  if (s.kind === 'blade') { rec = null; const round = s.shape === 'pill' || art.photo; s.w = round ? .75 : .7; s.h = round ? .75 : clamp(.7 / art.aspect + .16, .45, 1.5); s.y = inWall(2.5, s.h); const C = P.cal, px = (x, z) => { const d = [x, s.y - C.h, z - C.D], q = [C.r1, C.r2, C.r3], v = [0, 1, 2].map(i => q[0][i] * d[0] + q[1][i] * d[1] + q[2][i] * d[2]); return v[2] > .1 ? C.cx + C.f * v[0] / v[2] : -1; }; s.x = w.x1 - Math.min(.3, W * .05); for (let k = 0; k < 60 && [.1, .12 + s.w].some(z => { const u = px(s.x, z); return u < an.W * .07 || u > an.W * .93; }); k++) s.x -= W * .015; return; }
+  if (s.kind === 'awning') { rec = null; s.w = +Math.min(W * .8, 6).toFixed(2); s.h = +clamp(w.y1 - 2.45 + (P.cal.base || 0), Math.min(.6, w.y1), Math.min(.9, w.y1)).toFixed(2); s.x = (w.x0 + w.x1) / 2; s.y = inWall(2.45, s.h); return; }
+  const board = isBoard(s.kind); rec = G.recommend(c, an.g, an.w, an.h, board ? 'board' : 'letters', board && !art.photo ? art.aspect * 1.35 : art.aspect, an.sky);
   s.x = rec.x; s.y = rec.y; s.w = +rec.w.toFixed(2); s.h = board ? +rec.h.toFixed(2) : s.w / art.aspect;
 }
 async function refresh({ reart = false, resize = false } = {}) {
   const s = P.sign, my = ++seq, key = JSON.stringify(s.content);
   if (reart || key !== artKey) { const a = await buildArt(s.content); if (my !== seq) return; if (!a) { stage.setSign(null); art = null; $('#dims').innerHTML = ''; return; } art = a; artKey = key; resize = true; }
   if (!art) return; if (resize && s.auto) applyRecommend(); if (!isBoard(s.kind)) s.h = s.w / art.aspect;
-  stage.focus = { x: s.x, y: s.y }; stage.setNight(night); stage.setSign(buildSign(s, art, night, { wall: stage.wall?.material.uniforms })); save();
+  P.at = G.worldToPixel(P.cal, s.x, s.y); stage.focus = { x: s.x, y: s.y }; stage.setNight(night); stage.setSign(buildSign(s, art, night, { wall: stage.wall?.material.uniforms })); save();
 }
 let soonQ = 0; const soon = () => { soonQ ||= requestAnimationFrame(() => { soonQ = 0; refresh(); }); }; // 끄는 동안은 한 화면에 한 번만
 const snap = () => { const j = JSON.stringify(P.sign); if (undo.at(-1) !== j) undo.push(j); if (undo.length > 40) undo.shift(); };
 const change = (f, o) => { snap(); f(P.sign); return refresh(o).catch(e => { if (e.message !== 'font') throw e; P.sign = JSON.parse(undo.pop()); toast(T("Couldn't load this font. Check your connection.")); }).then(renderTab); };
 const painted = () => new Promise(r => requestAnimationFrame(() => setTimeout(r))); // 눌린 버튼부터 보여주고 무거운 그림은 그 다음
 const setNight = n => { night = n; press('[data-night]', b => (b.dataset.night === '1') === n); };
-function darkWall() { // 간판 뒤 벽이 어두우면 처음 글자를 밝게
-  const s = P.sign, h = signHeight(s, art), m = [0, 0]; for (let i = 0; i < 9; i++) for (let j = 0; j < 5; j++) { const p = G.worldToPixel(P.cal, s.x + s.w * (i / 8 - .5), s.y + h * (j / 4 - .5)); if (!p) continue; const x = Math.floor(p[0] * an.k), y = Math.floor(p[1] * an.k); if (x >= 0 && y >= 0 && x < an.w && y < an.h) { m[0] += an.g[y * an.w + x]; m[1]++; } }
-  return m[1] > 0 && m[0] / m[1] < 122;
-}
-async function toEdit() {
-  const first = !P.sign; if (first) P.sign = signFrom(SETS[0]); const wcx = (P.cal.wall.x0 + P.cal.wall.x1) / 2; if (!first && P.wcx != null) P.sign.x += wcx - P.wcx; P.wcx = wcx; undo.length = 0; show('edit'); stage.setPhoto(img, P.cal); stage.mix = 0; stage.view = 'photo'; stage.orbit.enabled = false; press('[data-view]', b => b.dataset.view === 'photo');
-  artKey = ''; stage.resize(); await refresh({ reart: true, resize: true }); if (first) { tab = 'style'; if (darkWall()) { P.sign.color = P.sign.sideColor = P.sign.trimColor = '#F6F3EC'; await refresh(); } } frame(); renderTab();
+const relight = (n = night) => { stage.setNight(n); stage.setSign(buildSign(P.sign, art, n, { wall: stage.wall?.material.uniforms })); }, shotAt = n => { relight(n); return stage.snapshot(1600); }; // 도면에 낮·밤 사진을 함께 넣는다
+async function toEdit() { // 벽을 다시 맞춰도 간판은 사진의 같은 자리에 둔다
+  const first = !P.sign; if (first) { P.sign = signFrom(SETS[0]); P.sign.color = '#FFFFFF'; } const wcx = (P.cal.wall.x0 + P.cal.wall.x1) / 2; const q = !first && P.at && G.pixelToWall(P.cal, ...P.at); if (q) [P.sign.x, P.sign.y] = q; else if (!first && P.wcx != null) P.sign.x += wcx - P.wcx; P.wcx = wcx; undo.length = 0; show('edit'); stage.setPhoto(img, P.cal); stage.mix = 0; stage.view = 'photo'; stage.orbit.enabled = false; press('[data-view]', b => b.dataset.view === 'photo');
+  artKey = ''; stage.resize(); await refresh({ reart: true, resize: true }); if (first) tab = 'style'; frame(); renderTab();
 }
 function frame() { // 빈 여백을 줄이고 간판이 보이게 처음 확대
   const s = Math.min(stage.vw / stage.iw, stage.vh / stage.ih), z = clamp(Math.max(stage.vw / stage.iw, stage.vh / stage.ih) / s, 1, 1.45); stage.zoom = z; stage.pan = [0, 0];
@@ -193,7 +191,7 @@ function gestures(el) {
     if (ges.t === 'pinch' && ptr.size === 2) { const n = span(), z = clamp(ges.z * n.d / ges.d, 1, 6), k = z / ges.z, c = [stage.vw / 2, stage.vh / 2]; stage.zoom = z; stage.pan = [0, 1].map(i => (n.m[i] - c[i]) - (ges.m[i] - c[i] - ges.pan[i]) * k); limitPan(); stage.draw(); return; }
     if (ges.t === 'pan') { stage.pan = [ges.pan[0] + p[0] - ges.p[0], ges.pan[1] + p[1] - ges.p[1]]; limitPan(); stage.draw(); return; }
     const w = stage.hitWall(...p, grabZ(s)); if (!w || !ges.p) return;
-    if (ges.t === 'move') { const W = P.cal.wall, cx = (W.x0 + W.x1) / 2; s.x = clamp(ges.x + w[0] - ges.p[0], W.x0 - 3, W.x1 + 3); if (s.kind !== 'blade' && Math.abs(s.x - cx) < .06) s.x = cx; s.y = clamp(ges.y + w[1] - ges.p[1], signHeight(s, art) / 2, 30); s.auto = false; stage.sign.position.set(s.x, s.y, 0); stage.draw(); }
+    if (ges.t === 'move') { const W = P.cal.wall, cx = (W.x0 + W.x1) / 2; s.x = clamp(ges.x + w[0] - ges.p[0], W.x0 - 3, W.x1 + 3); if (s.kind !== 'blade' && Math.abs(s.x - cx) < .06) s.x = cx; s.y = clamp(ges.y + w[1] - ges.p[1], signHeight(s, art) / 2 - (P.cal.base || 0), 30); s.auto = false; stage.sign.position.set(s.x, s.y, 0); stage.draw(); }
     if (ges.t === 'size') { const k = clamp((w[0] - (ges.x - ges.w / 2)) / ges.w, .1, 8); s.w = clamp(ges.w * k, .15, 20); const r = s.w / ges.w; s.h = ges.h * r; s.x = ges.x - ges.w / 2 + s.w / 2; s.y = ges.y + ges.h / 2 - s.h / 2; s.auto = false; stage.sign.scale.set(r, r, 1); stage.sign.position.set(s.x, s.y, 0); stage.draw(); }
   });
   const end = e => { ptr.delete(e.pointerId); const t = ges?.t; if (!ptr.size) ges = null; else if (t === 'pinch') { const [p] = ptr.values(); ges = { t: 'pan', p: [...p], pan: [...stage.pan] }; } if (t === 'size' || t === 'move') refresh().then(renderTab); };
@@ -210,7 +208,7 @@ const range = (k, t, v, a, b, st) => `<div class="grp"><div class="lab"><span>${
 const cards = (attr, list) => `<div class="hs">${list.map(([id, img, t, on]) => `<button class="card" ${attr}="${id}" aria-pressed="${!!on}"><img src="thumbs/${img}.jpg" alt="" width="264" height="176" loading="lazy"><span>${t}</span></button>`).join('')}</div>`;
 // 흔한 제작·설치 기준과 비교한 참고. 근거는 README
 export function checks() {
-  const s = P.sign, h = signHeight(s, art), W = wallW(), out = [], low = s.y - h / 2, pr = projection(s), ft = 2.44;
+  const s = P.sign, h = signHeight(s, art), W = wallW(), out = [], low = s.y - h / 2 + (P.cal.base || 0), pr = projection(s), ft = 2.44;
   if (s.kind !== 'blade' && s.w > W * .8 + .005) out.push(T('Wider than 80% of the storefront ({0}).', len(W * .8)));
   if (s.kind === 'blade' || s.kind === 'awning') { if (low < ft - .005) out.push(T('Hangs lower than {0} over the walkway.', len(ft))); if (s.kind === 'blade' && pr > .92) out.push(T('Sticks out more than {0} from the wall.', len(.914))); }
   else if (pr > .457) out.push(T('Sticks out {0}. Wall signs usually stay under {1}.', dim(pr), dim(.457)));
@@ -230,7 +228,7 @@ function renderTab() {
   if (tab === 'light') h = grp(T('Lighting'), chips('light', K.lights.map(l => [l, T(LIGHTS[l].name)]), s.light) + note(T(LIGHTS[s.light].desc))) + (usesLed(s) ? grp(T('LED color'), `<div class="hs">${LEDS.map(([v, n]) => `<button class="led" data-color="lightColor" data-v="${v}" aria-pressed="${s.lightColor.toUpperCase() === v}"><i style="background:${v}"></i>${T(n)}</button>`).join('')}</div>`) : '') + (s.kind === 'neon' ? grp(T('Tube'), swatches('color', s.color)) : '');
   if (tab === 'size') { const W = wallW(), sh = signHeight(s, art), w = checks(), why = !rec ? T('Standard starting size for this type.') : rec.found ? T('Fits the clear wall area of {0} x {1}, away from windows and doors.', len(rec.band.w), len(rec.band.h)) : T("Couldn't find a clear wall area, so it's sized to the storefront width.");
     h = `<div class="grp rec"><button class="chip" data-act="rec" aria-pressed="${!!s.auto}">${T('Suggested size')}</button><span class="note">${s.auto ? why : T('You changed the size.')}</span></div>` + (w.length ? `<p class="note warn" style="margin-bottom:14px">${w.join(' ')} ${law()}</p>` : '') +
-      range('w', T('Width'), s.w, .2, Math.max(s.w, s.kind === 'blade' ? 1.5 : Math.max(2, W * 1.1)).toFixed(2), .01) + (K.board ? range('h', T('Height'), s.h, .15, Math.max(s.h, s.kind === 'blade' ? 3.5 : 2), .01) : '') + range('depth', T(s.kind === 'awning' ? 'Projection' : 'Depth'), s.depth, s.kind === 'awning' ? .3 : .005, s.kind === 'awning' ? 2 : .4, .001) + range('y', T('Bottom of sign above ground'), (s.y - sh / 2).toFixed(2), 0, Math.max(6, P.cal.wall.y1, s.y).toFixed(2), .01) + note(T('Reads well from about {0} away.', len(Math.max(1, Math.round(textH() * 120)), 0))); }
+      range('w', T('Width'), s.w, .2, Math.max(s.w, s.kind === 'blade' ? 1.5 : Math.max(2, W * 1.1)).toFixed(2), .01) + (K.board ? range('h', T('Height'), s.h, .15, Math.max(s.h, s.kind === 'blade' ? 3.5 : 2), .01) : '') + range('depth', T(s.kind === 'awning' ? 'Projection' : 'Depth'), s.depth, s.kind === 'awning' ? .3 : .005, s.kind === 'awning' ? 2 : .4, .001) + range('y', T('Bottom of sign above ground'), (s.y - sh / 2 + (P.cal.base || 0)).toFixed(2), 0, Math.max(6, P.cal.wall.y1 + (P.cal.base || 0), s.y + (P.cal.base || 0)).toFixed(2), .01) + note(T('Reads well from about {0} away.', len(Math.max(1, Math.round(textH() * 120)), 0))); }
   if (tab === 'color') { const bl = K.board ? (s.kind === 'awning' ? 'Fabric' : s.kind === 'panel' ? 'Panel' : 'Box face') : s.mount === 'raceway' ? 'Raceway' : s.mount === 'backer' ? 'Backer panel' : '', fin = s.kind === 'neon' || s.kind === 'awning' || K.open || s.kind === 'cabinet' ? [] : ['gloss', 'matte', 'metal', ...(['flat', 'panel', 'blade'].includes(s.kind) ? ['wood'] : [])];
     h = (c.type === 'file' && s.keepColor ? '' : grp(T(s.kind === 'neon' ? 'Tube' : K.open ? 'Inside' : K.board ? 'Letters' : 'Face'), swatches('color', s.color))) + (bl ? grp(T(bl), swatches('boardColor', s.boardColor)) : '') + (s.kind === 'neon' || s.kind === 'awning' ? '' : grp(T('Sides (returns)'), swatches('sideColor', s.sideColor))) + (K.trim ? grp(T('Trim cap'), swatches('trimColor', s.trimColor)) : '') + (fin.length ? grp(T('Finish'), chips('finish', fin.map(f => [f, T(FINISHES[f])]), s.finish)) : ''); }
   el.innerHTML = h; el.scrollTop = top; el.querySelectorAll('.hs').forEach((e, i) => { e.scrollLeft = hs[i] || 0; }); if (!same) for (const e of el.querySelectorAll('.card[aria-pressed=true]')) e.parentNode.scrollLeft = e.offsetLeft - 60;
@@ -260,7 +258,7 @@ let inT; $('#tab').addEventListener('input', e => {
   const d = e.target.dataset, s = P.sign;
   if (d.text) { clearTimeout(inT); const v = e.target.value; if (!inT) snap(); inT = setTimeout(() => { inT = 0; if (s.content.type !== 'text') toText(s); s.content = { ...s.content, [d.text]: v }; textBackup = s.content; refresh(); $$('.fonts b').forEach(b => { b.textContent = s.content.main.trim() || 'Your Name'; }); }, 260); }
   if (d.pick) { setColor(s, d.pick, e.target.value.toUpperCase()); soon(); }
-  if (d.range) { const v = +e.target.value; if (!e.target.dataset.on) { snap(); e.target.dataset.on = 1; } if (d.range === 'y') s.y = v + signHeight(s, art) / 2; else { const bottom = s.y - signHeight(s, art) / 2; s[d.range] = v; if (s.shape === 'pill' && s.kind === 'blade' && d.range !== 'depth') s.w = s.h = v; if (d.range === 'h') s.y = bottom + s.h / 2; } if (d.range !== 'depth') s.auto = false; $(`[data-out=${d.range}]`).textContent = dim(v); soon(); }
+  if (d.range) { const v = +e.target.value; if (!e.target.dataset.on) { snap(); e.target.dataset.on = 1; } if (d.range === 'y') s.y = v - (P.cal.base || 0) + signHeight(s, art) / 2; else { const bottom = s.y - signHeight(s, art) / 2; s[d.range] = v; if (s.shape === 'pill' && s.kind === 'blade' && d.range !== 'depth') s.w = s.h = v; if (d.range === 'h') s.y = bottom + s.h / 2; } if (d.range !== 'depth') s.auto = false; $(`[data-out=${d.range}]`).textContent = dim(v); soon(); }
 });
 $('#tab').addEventListener('change', e => { if (e.target.dataset.range || e.target.dataset.pick) renderTab(); });
 
@@ -292,7 +290,7 @@ let pack = null;
 const money = n => '$' + (n % 1 ? n.toFixed(2) : n);
 async function openMaker() {
   if (!art) return toast(T('Add a name or a logo first.'));
-  await work(T('Preparing drawings'), async () => { const F = await import('./fab.js'), fab = F.fabData(P.sign, art), shot = stage.snapshot(1600), w = checks(), li = (n, d) => `<li>${n}<span>${T(d)}</span></li>`; pack = { F, fab, shot };
+  await work(T('Preparing drawings'), async () => { const F = await import('./fab.js'), fab = F.fabData(P.sign, art), [day, night2] = [false, true].map(shotAt), shot = night ? night2 : day, w = checks(), li = (n, d) => `<li>${n}<span>${T(d)}</span></li>`; pack = { F, fab, shot, day, night: night2 }; relight();
     $('#makerbody').innerHTML = `<img class="shot" src="${shot}" alt="${T('Composite photo')}"><div><h2>${esc(nameOf(P.sign))}</h2>` + (P.cal.basis === 'known' ? '' : `<p class="note warn">${T(P.cal.basis === 'ground' ? 'Sizes come from the photo. The sign shop must measure on site before building.' : "The ground wasn't visible, so sizes are placeholders. Enter your storefront width before sending.")}</p>`) + (w.length ? `<p class="note warn" style="margin-top:10px">${w.join(' ')} ${law()}</p>` : '') +
       `<h2>${T('Specs')}</h2><table class="spec">${F.specRows(P.sign, fab, P.cal, art).map(r => `<tr><td>${esc(r[0]).replace(' x ', ' × ')}</td><td>${esc(r[1]).replace(' x ', ' × ').replace('m2', 'm²')}</td></tr>`).join('')}</table><h2>${T("What's inside")}</h2><ul class="files">${li('drawing.pdf', 'Dimensions and specs, A3')}${fab.faces.length || fab.board || fab.tubes.length ? li('cut.dxf', 'CNC and laser, true size in mm') + li('cut.svg', 'For Illustrator') : ''}${li('model.glb', '3D model, true size')}${li('specs.csv', 'Table for quotes')}${li('preview.jpg', 'How it looks installed')}${P.sign.content.type === 'file' ? li(T('Original logo'), 'Your file as uploaded') : ''}</ul></div>`;
     $('#price').textContent = money(PRICE.makerPack); $('#buy').textContent = PRICE.makerPack ? T('Pay {0} and make the files', money(PRICE.makerPack)) : T('Make the files'); show('maker'); $('#makerbody').scrollTop = 0; });
@@ -300,7 +298,7 @@ async function openMaker() {
 // 0달러면 바로 통과. 값을 매길 때 앱은 Play Billing, 웹은 결제 서비스를 여기에 붙인다. (Play 는 0원 상품을 못 만든다)
 async function purchase(price) { if (price === 0) return true; toast(T("Payments aren't ready yet.")); return false; }
 export async function buildPack() {
-  const { F, fab, shot } = pack, s = P.sign, name = nameOf(s), files = [['drawing.pdf', await F.toPDF({ sign: s, art, fab, cal: P.cal, name, shot })]];
+  const { F, fab, shot, day, night: dark } = pack, s = P.sign, name = nameOf(s), files = [['drawing.pdf', await F.toPDF({ sign: s, art, fab, cal: P.cal, name, day, night: dark, focus: [P.at[0] / P.cal.w, P.at[1] / P.cal.h0] })]];
   if (fab.faces.length || fab.board || fab.tubes.length) files.push(['cut.dxf', F.toDXF(fab)], ['cut.svg', F.toSVG(fab, s)]);
   files.push(['model.glb', await F.toGLB(s, art)], ['specs.csv', F.toCSV([[T('Item'), T('Value')], ...F.specRows(s, fab, P.cal, art)])], ['preview.jpg', bin(shot)]);
   if (s.content.type === 'file') files.push(['logo-' + s.content.name.replace(/[\\/:*?"<>|]/g, '_'), bin(s.content.data)]); return { name, files, zip: F.zip(files) };
@@ -338,5 +336,5 @@ try { stage = new Stage($('#stage')); } catch (e) { $('#home .lead').insertAdjac
 stage.onDraw = drawDims; gestures($('#stagewrap')); new ResizeObserver(() => { if (screen === 'edit') { stage.resize(); } if (screen === 'fit' && P) layoutFit(); }).observe(document.body);
 let lastW = 0; new ResizeObserver(() => { if (screen !== 'edit') return; stage.resize(); if (lastW && lastW !== stage.vw && P?.cal && art) frame(); lastW = stage.vw; }).observe($('#stagewrap')); // 폭이 바뀌면 간판이 다시 보이게
 document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'edit') saveNow(); });
-window.app = { get P() { return P; }, get art() { return art; }, get night() { return night; }, stage, openMaker, buildPack, useLogo, webPhoto, act, checks, setKind, change, refresh, SETS, signFrom };
+window.app = { openPhoto, get P() { return P; }, get art() { return art; }, get night() { return night; }, stage, openMaker, buildPack, useLogo, webPhoto, act, checks, setKind, change, refresh, SETS, signFrom };
 listProjects(); native?.ready?.();
