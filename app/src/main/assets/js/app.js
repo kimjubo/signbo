@@ -300,9 +300,9 @@ async function openMaker() {
 let drawUrl = ''; // 보내기 화면에 보이는 도면
 let ready = null; // 방금 만든 파일 한 벌
 const zipName = () => `${ready.name}-sign-files.zip`, MIME = { pdf: 'application/pdf', svg: 'image/svg+xml', csv: 'text/csv', jpg: 'image/jpeg' };
-const mailText = () => { // 견적 문의 편지: 업체가 메일만 읽어도 무엇을 만들지 알게 주요 사양을 적는다
+const mailText = (specs = true) => { // 견적 문의 편지: 업체가 메일만 읽어도 무엇을 만들지 알게 주요 사양을 적는다
   const n = 6 + pack.F.specRows(P.sign, pack.fab, P.cal, art).slice(6, 8).filter(r => [T('LED'), T('Mounting')].includes(r[0])).length, rows = pack.F.specRows(P.sign, pack.fab, P.cal, art).slice(0, n);
-  return [`${T('Sign quote request: {0}', ready.name)}${lang === 'ko' ? '' : ','} ${today()}`, [T('Hello,'), T("I'd like a quote for this sign. About how much would it cost?"), [[T('Sign'), ready.name], ...rows].map(r => `${r[0]}: ${r[1]}`).join('\n'), P.cal.basis === 'known' ? '' : T('Sizes come from a photo, so please measure on site before building.'), T('Thank you.')].filter(Boolean).join('\n\n')];
+  return [`${T('Sign quote request: {0}', ready.name)}${lang === 'ko' ? '' : ','} ${today()}`, [T('Hello,'), T("I'd like a quote for this sign. About how much would it cost?"), specs && [[T('Sign'), ready.name], ...rows].map(r => `${r[0]}: ${r[1]}`).join('\n'), P.cal.basis === 'known' ? '' : T('Sizes come from a photo, so please measure on site before building.'), T('Thank you.')].filter(Boolean).join('\n\n')];
 };
 async function savePack() {
   if (native) native.save(zipName(), 'application/zip', b64(ready.zip)); else await deliver(zipName(), 'application/zip', ready.zip, T('Sign shop files'));
@@ -316,11 +316,11 @@ async function mailPack() {
     const files = [one, some].find(l => navigator.canShare({ files: l }));
     if (files) { try { await navigator.share({ files, title: subject, text: body }); $('#send').close(); if (files === some) toast(T('This browser only attaches the drawing, SVG, spec table and photo. Download the files to send DXF and 3D too.')); return; } catch (e) { if (e.name === 'AbortError') return; } }
   }
-  await newMail(subject, body);
+  if (gmail.available()) mailForm(...mailText(false)); else await newMail(subject, body); // 도면과 파일이 저절로 들어가는 건 이 화면뿐이다
 }
 function mailForm(subject, body) { // 구글 로그인으로 여기서 바로 보낸다
   gmail.load().catch(() => { }); URL.revokeObjectURL(drawUrl); drawUrl = URL.createObjectURL(new Blob([ready.jpg], { type: MIME.jpg }));
-  $('#sendmail').innerHTML = `<form id="gform"><label>${T('To')}<input name="to" type="email" multiple required autocomplete="email" placeholder="shop@example.com"></label><label>${T('Subject')}<input name="subject" required value="${esc(subject)}"></label><label>${T('Message')}<span class="letter"><textarea name="text" rows="${body.split('\n').length}">${esc(body)}</textarea><img src="${drawUrl}" alt="${T('Sign drawing')}"></span></label><p class="note">${T('Attached: {0}', `<b>${esc(ready.name)}-drawing.pdf</b>, <b>${esc(zipName())}</b>`)}</p><button class="btn primary" id="gsend">${gmail.signedIn() ? T('Send') : T('Sign in with Google and send')}</button></form><p class="alt"><button class="link" data-act="othermail">${T('Use another email')}</button><a class="link" href="privacy.html" target="_blank" rel="noopener">${T('Privacy')}</a></p>`;
+  $('#sendmail').innerHTML = `<form id="gform"><label>${T('To')}<input name="to" type="email" multiple required autocomplete="email" placeholder="shop@example.com"></label><label>${T('Subject')}<input name="subject" required value="${esc(subject)}"></label><div class="att"><span>${T('Attached files')}</span><ul>${[[`${ready.name}-drawing.pdf`, ready.files[0][1].length], [zipName(), ready.zip.length]].map(([n, b]) => `<li><svg viewBox="0 0 24 24"><path d="M20 11.5l-8.5 8.5a5 5 0 01-7-7L13 4.500a3.300 3.300 0 014.700 4.700L9.300 17.600a1.700 1.700 0 01-2.400-2.400l7.600-7.600"/></svg><b>${esc(n)}</b><small>${(b / 1048576).toFixed(1)} MB</small></li>`).join('')}</ul></div><label>${T('Message')}<span class="letter"><textarea name="text" rows="${body.split('\n').length}">${esc(body)}</textarea><img src="${drawUrl}" alt="${T('Sign drawing')}"></span></label><button class="btn primary" id="gsend">${gmail.signedIn() ? T('Send') : T('Sign in with Google and send')}</button></form><p class="alt"><button class="link" data-act="othermail">${T('Use another email')}</button><a class="link" href="privacy.html" target="_blank" rel="noopener">${T('Privacy')}</a></p>`;
   $('#send').classList.add('mailing'); $('#sendmail').hidden = false; $('#gform').onsubmit = sendGmail; $('#gform').to.focus();
 }
 async function sendGmail(e) {
@@ -364,7 +364,7 @@ const act = {
   rec: () => change(s => { s.auto = true; }, { resize: true }), logo: async () => { if (native) return native.pickLogo(); const f = await pick('.svg,.png,.jpg,.jpeg,.webp'); if (f) useLogo(f, f.name, f.type || guess(f.name)); },
   photo: () => art && deliver(`${nameOf(P.sign)}.jpg`, 'image/jpeg', stage.snapshot(2400), T('Sign photo')), maker: openMaker,
   buy: async () => { if (await purchase(PRICE.makerPack)) await work(T('Making drawings and the 3D model'), async () => { ready = await buildPack(); const page = pack.F.pageImage(ready.files[0][1].page), blob = (t, q) => new Promise(r => page.toBlob(r, t, q)); ready.png = await blob('image/png'); ready.jpg = new Uint8Array(await (await blob('image/jpeg', .9)).arrayBuffer()); $('#send').classList.remove('mailing'); $('#sendmail').hidden = true; $('#send').showModal(); }); },
-  sendclose: () => $('#send').close(), save: savePack, mail: mailPack, othermail: () => newMail(...mailText()), googlemail: () => mailForm(...mailText()),
+  sendclose: () => $('#send').close(), save: savePack, mail: mailPack, othermail: () => newMail(...mailText()), googlemail: () => mailForm(...mailText(false)),
 };
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
