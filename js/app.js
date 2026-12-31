@@ -2,7 +2,7 @@ import * as G from './geom.js';
 import { buildArt, centerlines, FONTS, SYMBOLS } from './art.js';
 import { KINDS, LIGHTS, MOUNTS, LEDS, FINISHES, SHAPES, buildSign, signHeight, isBoard, usesLed, migrate, artWidth, frontZ, projection } from './sign.js';
 import { Stage } from './scene.js';
-import { T, lang, imperial, dim, chip, len, U, store, translate } from './i18n.js';
+import { T, lang, imperial, dim, chip, len, U, store, translate, today } from './i18n.js';
 import * as gmail from './gmail.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -297,10 +297,13 @@ async function openMaker() {
     $('#price').textContent = money(PRICE.makerPack); $('#buy').textContent = PRICE.makerPack ? T('Pay {0} and make the files', money(PRICE.makerPack)) : T('Make the files'); show('maker'); $('#makerbody').scrollTop = 0; });
 }
 // ---------- 받기 / 메일에 첨부 ----------
+let drawUrl = ''; // 보내기 화면에 보이는 도면
 let ready = null; // 방금 만든 파일 한 벌
 const zipName = () => `${ready.name}-sign-files.zip`, MIME = { pdf: 'application/pdf', svg: 'image/svg+xml', csv: 'text/csv', jpg: 'image/jpeg' };
-const today = () => new Date().toLocaleDateString('en-CA'); // 2026-12-31 꼴
-const mailText = () => [`${T('Sign files: {0}', ready.name)} ${today()}`, [T('The sign files are attached.'), `${pack.fab.W.toFixed(0)} x ${pack.fab.H.toFixed(0)} mm`, P.cal.basis === 'known' ? '' : T('Sizes come from a photo. Please measure on site before building.')].filter(Boolean).join('\n')];
+const mailText = () => { // 견적 문의 편지: 업체가 메일만 읽어도 무엇을 만들지 알게 주요 사양을 적는다
+  const n = 6 + pack.F.specRows(P.sign, pack.fab, P.cal, art).slice(6, 8).filter(r => [T('LED'), T('Mounting')].includes(r[0])).length, rows = pack.F.specRows(P.sign, pack.fab, P.cal, art).slice(0, n);
+  return [`${T('Sign quote request: {0}', ready.name)}${lang === 'ko' ? '' : ','} ${today()}`, [T('Hello,'), T("I'd like a quote for this sign. About how much would it cost?"), [[T('Sign'), ready.name], ...rows].map(r => `${r[0]}: ${r[1]}`).join('\n'), P.cal.basis === 'known' ? '' : T('Sizes come from a photo, so please measure on site before building.'), T('Thank you.')].filter(Boolean).join('\n\n')];
+};
 async function savePack() {
   if (native) native.save(zipName(), 'application/zip', b64(ready.zip)); else await deliver(zipName(), 'application/zip', ready.zip, T('Sign shop files'));
   $('#send').close();
@@ -313,11 +316,11 @@ async function mailPack() {
     const files = [one, some].find(l => navigator.canShare({ files: l }));
     if (files) { try { await navigator.share({ files, title: subject, text: body }); $('#send').close(); if (files === some) toast(T('This browser only attaches the drawing, SVG, spec table and photo. Download the files to send DXF and 3D too.')); return; } catch (e) { if (e.name === 'AbortError') return; } }
   }
-  if (gmail.available()) mailForm(subject, body); else manualMail();
+  await newMail(subject, body);
 }
 function mailForm(subject, body) { // 구글 로그인으로 여기서 바로 보낸다
-  gmail.load().catch(() => { });
-  $('#sendmail').innerHTML = `<form id="gform"><label>${T('To')}<input name="to" type="email" multiple required autocomplete="email" placeholder="shop@example.com"></label><label>${T('Subject')}<input name="subject" required value="${esc(subject)}"></label><label>${T('Message')}<textarea name="text" rows="3">${esc(body)}</textarea></label><p class="note">${T('The drawing shows in the message. {0} is attached.', `<b>${esc(zipName())}</b>`)}</p><button class="btn primary" id="gsend">${gmail.signedIn() ? T('Send') : T('Sign in with Google and send')}</button></form><p class="alt"><button class="link" data-act="othermail">${T('Use another email')}</button><a class="link" href="privacy.html" target="_blank" rel="noopener">${T('Privacy')}</a></p>`;
+  gmail.load().catch(() => { }); URL.revokeObjectURL(drawUrl); drawUrl = URL.createObjectURL(new Blob([ready.jpg], { type: MIME.jpg }));
+  $('#sendmail').innerHTML = `<form id="gform"><label>${T('To')}<input name="to" type="email" multiple required autocomplete="email" placeholder="shop@example.com"></label><label>${T('Subject')}<input name="subject" required value="${esc(subject)}"></label><label>${T('Message')}<span class="letter"><textarea name="text" rows="${body.split('\n').length}">${esc(body)}</textarea><img src="${drawUrl}" alt="${T('Sign drawing')}"></span></label><p class="note">${T('Attached: {0}', `<b>${esc(ready.name)}-drawing.pdf</b>, <b>${esc(zipName())}</b>`)}</p><button class="btn primary" id="gsend">${gmail.signedIn() ? T('Send') : T('Sign in with Google and send')}</button></form><p class="alt"><button class="link" data-act="othermail">${T('Use another email')}</button><a class="link" href="privacy.html" target="_blank" rel="noopener">${T('Privacy')}</a></p>`;
   $('#send').classList.add('mailing'); $('#sendmail').hidden = false; $('#gform').onsubmit = sendGmail; $('#gform').to.focus();
 }
 async function sendGmail(e) {
@@ -331,14 +334,17 @@ async function sendGmail(e) {
     toast(err.message === 'unknown' ? T("Couldn't confirm the email was sent. Check your Sent folder before trying again.") : err.message === 'load' ? T("Couldn't reach Google. Check your connection and try again.") : /^send/.test(err.message) ? T("Gmail didn't send it. Try again, or use another email.") : err.message === 'denied' ? T('Allow sending email in the Google window to send it from here.') : T('The Google window was closed.'));
   }
 }
-async function manualMail() {
-  const [subject, body] = mailText(), look = [[`${ready.name}-drawing.jpg`, ready.jpg]];
-  // 컴퓨터 브라우저는 웹 페이지가 메일에 파일을 직접 붙일 수 없다: 도면은 복사해 두고(붙여넣으면 본문에 보인다) zip 은 받아 둔다
-  let copied = false; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': ready.png })]); copied = true; } catch { await deliver(look[0][0], 'image/jpeg', ready.jpg, T('Sign shop files')); } // 복사가 막힌 브라우저면 도면 그림도 파일로
+// 컴퓨터 웹의 기본: 글이 채워진 새 메일 창을 띄운다. 웹 페이지는 그 창에 파일을 넣을 수 없어서 도면은 복사해 두고(붙여넣으면 본문에 보인다) zip 은 받아 둔다
+async function newMail(subject, body) {
+  let copied = false; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': ready.png })]); copied = true; } catch { await deliver(`${ready.name}-drawing.jpg`, 'image/jpeg', ready.jpg, T('Sign shop files')); } // 복사가 막힌 브라우저면 도면 그림도 파일로
+  const s = encodeURIComponent(subject), b = encodeURIComponent(body + '\n\n'), key = /Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
+  const via = { gmail: ['Gmail', `https://mail.google.com/mail/?view=cm&fs=1&su=${s}&body=${b}`], outlook: ['Outlook', `https://outlook.live.com/mail/0/deeplink/compose?subject=${s}&body=${b}`], app: [T('Mail app'), `mailto:?subject=${s}&body=${b.replace(/%0A/g, '%0D%0A')}`] };
+  const last = via[store.get('mailVia')] ? store.get('mailVia') : 'gmail', win = last === 'app' ? (location.href = via.app[1], true) : window.open(via[last][1], '_blank'); if (win?.opener) win.opener = null; // 지난번에 고른 메일로 바로 연다
   await deliver(zipName(), 'application/zip', ready.zip, T('Sign shop files'));
-  const s = encodeURIComponent(subject), b = encodeURIComponent(body + '\n\n'), a = (n, u, t) => `<a class="btn" href="${esc(u)}"${t ? ' target="_blank" rel="noopener"' : ''}>${n}</a>`, key = /Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
-  $('#sendmail').innerHTML = `<p class="todo"><b>${T('The files are not attached yet. Do this:')}</b></p><ol><li>${T('Open your email.')}<div class="via">${a('Gmail', `https://mail.google.com/mail/?view=cm&fs=1&su=${s}&body=${b}`, 1)}${a('Outlook', `https://outlook.live.com/mail/0/deeplink/compose?subject=${s}&body=${b}`, 1)}${a(T('Mail app'), `mailto:?subject=${s}&body=${b}`)}</div></li>${copied ? `<li>${T('Click in the message and press {0}. The drawing appears there.', `<kbd>${key}</kbd>`)}</li>` : ''}<li>${T('Drag {0} from your downloads into the email.', (copied ? [zipName()] : [look[0][0], zipName()]).map(n => `<b>${esc(n)}</b>`).join(', '))}</li></ol>`;
-  $('#sendmail').hidden = false; $('#sendmail').scrollIntoView({ block: 'nearest' });
+  URL.revokeObjectURL(drawUrl); drawUrl = URL.createObjectURL(new Blob([ready.jpg], { type: MIME.jpg }));
+  $('#sendmail').innerHTML = `<p class="todo"><b>${T(win ? 'A new email is open. Two steps left:' : 'Open a new email below, then do two steps:')}</b></p><ol>${copied ? `<li>${T('Click below the text and press {0}. The drawing appears there.', `<kbd>${key}</kbd>`)}</li>` : ''}<li>${T('Drag {0} from your downloads into the email.', (copied ? [zipName()] : [`${ready.name}-drawing.jpg`, zipName()]).map(n => `<b>${esc(n)}</b>`).join(', '))}</li></ol><img class="draw" src="${drawUrl}" alt="${T('Sign drawing')}"><p class="note">${T(win ? 'Not open, or use another email?' : 'Open a new email')}</p><div class="via">${Object.entries(via).map(([k, [n, u]]) => `<a class="btn" data-via="${k}" href="${esc(u)}"${k === 'app' ? '' : ' target="_blank" rel="noopener"'}>${n}</a>`).join('')}</div>${gmail.available() ? `<p class="alt"><button class="link" data-act="googlemail">${T('Send from here with Google')}</button></p>` : ''}`;
+  $('#sendmail').querySelectorAll('[data-via]').forEach(a => a.addEventListener('click', () => store.set('mailVia', a.dataset.via)));
+  $('#send').classList.add('mailing'); $('#sendmail').hidden = false;
 }
 // 0달러면 바로 통과. 값을 매길 때 앱은 Play Billing, 웹은 결제 서비스를 여기에 붙인다. (Play 는 0원 상품을 못 만든다)
 async function purchase(price) { if (price === 0) return true; toast(T("Payments aren't ready yet.")); return false; }
@@ -358,7 +364,7 @@ const act = {
   rec: () => change(s => { s.auto = true; }, { resize: true }), logo: async () => { if (native) return native.pickLogo(); const f = await pick('.svg,.png,.jpg,.jpeg,.webp'); if (f) useLogo(f, f.name, f.type || guess(f.name)); },
   photo: () => art && deliver(`${nameOf(P.sign)}.jpg`, 'image/jpeg', stage.snapshot(2400), T('Sign photo')), maker: openMaker,
   buy: async () => { if (await purchase(PRICE.makerPack)) await work(T('Making drawings and the 3D model'), async () => { ready = await buildPack(); const page = pack.F.pageImage(ready.files[0][1].page), blob = (t, q) => new Promise(r => page.toBlob(r, t, q)); ready.png = await blob('image/png'); ready.jpg = new Uint8Array(await (await blob('image/jpeg', .9)).arrayBuffer()); $('#send').classList.remove('mailing'); $('#sendmail').hidden = true; $('#send').showModal(); }); },
-  sendclose: () => $('#send').close(), save: savePack, mail: mailPack, othermail: manualMail,
+  sendclose: () => $('#send').close(), save: savePack, mail: mailPack, othermail: () => newMail(...mailText()), googlemail: () => mailForm(...mailText()),
 };
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;

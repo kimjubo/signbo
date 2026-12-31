@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFExporter } from '../vendor/addons/exporters/GLTFExporter.js';
 import { scalePolys, textPolys, bboxOf, centerlines } from './art.js';
 import { artWidth, signHeight, isBoard, boardShape, buildSign, bulbSpots, KINDS, LIGHTS, MOUNTS, LEDS, FINISHES, RACEWAY, BACKER_D, HALO, backerPad, baseZ, projection, usesLed, valance, slope } from './sign.js';
-import { T, lang, both, imperial } from './i18n.js';
+import { T, lang, both, imperial, today } from './i18n.js';
 
 const area = l => { let a = 0; for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += l[j][0] * l[i][1] - l[i][0] * l[j][1]; return Math.abs(a / 2); };
 const perim = l => l.reduce((s, p, i) => { const q = l[(i + 1) % l.length]; return s + Math.hypot(p[0] - q[0], p[1] - q[1]); }, 0);
@@ -118,7 +118,7 @@ export async function toPDF({ sign, art, fab, cal, name, day, night, focus = [.5
   const tY = T + 2 + Math.max(0, extra / S / 2); line([sx, tY], [sx, tY + 6]); line([sx + d, tY], [sx + d, tY + 6]); await text(sx + d / 2, tY + 7.5, 4, mm(sideD), .5);
   await text(cx, tY + 7.5, 5, T_('FRONT'), .5); await text(sx + d / 2, low - 9, 4, T_('SIDE'), .5);
   // 제목 줄
-  const ty = H - 8 - TB, right = T_('Scale 1:{0} (A3) / mm', S), note = `${T_(cal.basis === 'known' ? 'Based on the entered width. Verify on site before fabrication.' : 'Calculated from a photo. Verify on site before fabrication.')}  ${new Date().toLocaleDateString('en-CA')} / SignJubo`, room = W - 28 - 8 - Math.max(await width(right, 4.5), await width(note, 2.9)), title = name || T_('Sign');
+  const ty = H - 8 - TB, right = T_('Scale 1:{0} (A3) / mm', S), note = `${T_(cal.basis === 'known' ? 'Based on the entered width. Verify on site before fabrication.' : 'Calculated from a photo. Verify on site before fabrication.')}  ${today()} / SignJubo`, room = W - 28 - 8 - Math.max(await width(right, 4.5), await width(note, 2.9)), title = name || T_('Sign');
   line([8, ty], [W - 8, ty], .35); await text(14, ty + 5.2, Math.min(8, 8 * room / Math.max(1, await width(title, 8))), title); await text(W - 14, ty + 9.6, 4.5, right, 1); await text(W - 14, ty + 3.6, 2.9, note, 1, '.35 .35 .35');
   // 칸 경계
   for (const [x, y, a, b] of [sheet.draw, sheet.spec, sheet.pic]) box(OX + x, OY + y, a, b, .35);
