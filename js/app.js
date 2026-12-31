@@ -162,17 +162,18 @@ function frame() { // 빈 여백을 줄이고 간판이 보이게 처음 확대
 }
 const press = (q, f) => $$(q).forEach(b => b.setAttribute('aria-pressed', f(b)));
 
-// 치수선
+// 치수선. 큰 화면에서는 글자와 손잡이도 키운다
+const big = () => stage.vw >= 2600 ? 2.6 : stage.vw >= 1700 ? 1.8 : stage.vw >= 1200 ? 1.35 : 1;
 function drawDims() {
   const s = P?.sign; if (!s || !art || screen !== 'edit') return; const h = signHeight(s, art), k = s.kind === 'blade', z = frontZ(s);
   const pt = (x, y, zz = z) => stage.project(x, y, zz), f = chip;
-  let o = ''; const e1 = pt(s.x, s.y - h / 2), e2 = pt(s.x, s.y + h / 2), ppm = Math.hypot(e1[0] - e2[0], e1[1] - e2[1]) / h || 1, gap = 24 / ppm;
-  const dim = (a, b, t, off) => { const A = pt(...a), B = pt(...b), l = Math.hypot(B[0] - A[0], B[1] - A[1]); if (!(l > 8)) return; let r = Math.atan2(B[1] - A[1], B[0] - A[0]) * 180 / Math.PI; const n = [(A[1] - B[1]) / l * 6, (B[0] - A[0]) / l * 6]; o += `<path d="M${A}L${B}M${A[0] - n[0]} ${A[1] - n[1]}l${n[0] * 2} ${n[1] * 2}M${B[0] - n[0]} ${B[1] - n[1]}l${n[0] * 2} ${n[1] * 2}" stroke="#ffc800" stroke-width="2.5"/>`; if (r > 90) r -= 180; if (r <= -90) r += 180; const w = t.length * 7.4 + 10; o += `<g transform="translate(${(A[0] + B[0]) / 2} ${(A[1] + B[1]) / 2}) ${off ? `translate(${-w / 2 - 5} 0)` : `rotate(${r})`}"><rect x="${-w / 2}" y="-9.5" width="${w}" height="19" rx="3" fill="#ffc800"/><text text-anchor="middle" y="4.5" font-size="12.5" font-weight="700" fill="#16191b">${t}</text></g>`; };
+  let o = ''; const e1 = pt(s.x, s.y - h / 2), e2 = pt(s.x, s.y + h / 2), ppm = Math.hypot(e1[0] - e2[0], e1[1] - e2[1]) / h || 1, u = big(), gap = 24 * u / ppm;
+  const dim = (a, b, t, off) => { const A = pt(...a), B = pt(...b), l = Math.hypot(B[0] - A[0], B[1] - A[1]); if (!(l > 8)) return; let r = Math.atan2(B[1] - A[1], B[0] - A[0]) * 180 / Math.PI; const n = [(A[1] - B[1]) / l * 6 * u, (B[0] - A[0]) / l * 6 * u]; o += `<path d="M${A}L${B}M${A[0] - n[0]} ${A[1] - n[1]}l${n[0] * 2} ${n[1] * 2}M${B[0] - n[0]} ${B[1] - n[1]}l${n[0] * 2} ${n[1] * 2}" stroke="#ffc800" stroke-width="${2.5 * u}"/>`; if (r > 90) r -= 180; if (r <= -90) r += 180; const w = t.length * 7.4 + 10; o += `<g transform="translate(${(A[0] + B[0]) / 2} ${(A[1] + B[1]) / 2}) ${off ? `translate(${(-w / 2 - 5) * u} 0)` : `rotate(${r})`} scale(${u})"><rect x="${-w / 2}" y="-9.5" width="${w}" height="19" rx="3" fill="#ffc800"/><text text-anchor="middle" y="4.5" font-size="12.5" font-weight="700" fill="#16191b">${t}</text></g>`; };
   if (k) { dim([s.x, s.y - h / 2 - gap, 0.12], [s.x, s.y - h / 2 - gap, .12 + s.w], f(s.w)); dim([s.x, s.y - h / 2, .12 + s.w + .1], [s.x, s.y + h / 2, .12 + s.w + .1], f(h), true); }
-  else { dim([s.x - s.w / 2, s.y - h / 2 - gap], [s.x + s.w / 2, s.y - h / 2 - gap], f(s.w)); dim([s.x - s.w / 2 - gap, s.y - h / 2], [s.x - s.w / 2 - gap, s.y + h / 2], f(h), true); const c = cornerPx(); if (stage.mix === 0) o += `<circle cx="${c[0]}" cy="${c[1]}" r="10" fill="#ffc800" stroke="#16191b" stroke-width="2"/>`; }
+  else { dim([s.x - s.w / 2, s.y - h / 2 - gap], [s.x + s.w / 2, s.y - h / 2 - gap], f(s.w)); dim([s.x - s.w / 2 - gap, s.y - h / 2], [s.x - s.w / 2 - gap, s.y + h / 2], f(h), true); const c = cornerPx(); if (stage.mix === 0) o += `<circle cx="${c[0]}" cy="${c[1]}" r="${10 * u}" fill="#ffc800" stroke="#16191b" stroke-width="2"/>`; }
   $('#dims').innerHTML = o;
 }
-const cornerPx = () => { const s = P.sign, h = signHeight(s, art), c = stage.project(s.x + s.w / 2, s.y - h / 2, frontZ(s)); return [c[0] + 14, c[1] + 12]; };
+const cornerPx = () => { const s = P.sign, h = signHeight(s, art), c = stage.project(s.x + s.w / 2, s.y - h / 2, frontZ(s)); return [c[0] + 14 * big(), c[1] + 12 * big()]; };
 // 끌어서 옮기기, 모서리로 크기, 두 손가락 확대
 const ptr = new Map(), grabZ = s => s.kind === 'blade' ? .4 : frontZ(s); let ges = null;
 function gestures(el) {
