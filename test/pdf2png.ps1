@@ -1,0 +1,7 @@
+# powershell.exe -File pdf2png.ps1 a.pdf b.pdf … : 윈도우에 든 PDF 기능으로 첫 쪽을 PNG 로 (도면 눈으로 보기용)
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null=[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime];$null=[Windows.Data.Pdf.PdfDocument,Windows.Data.Pdf,ContentType=WindowsRuntime];$null=[Windows.Storage.Streams.InMemoryRandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime]
+$m=[System.WindowsRuntimeSystemExtensions].GetMethods()|?{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1}
+$op=$m|?{$_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'}|select -First 1;$ac=$m|?{$_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction'}|select -First 1
+function Wait-Op($t,$r){$k=$op.MakeGenericMethod($r).Invoke($null,@($t));$k.Wait();$k.Result}
+foreach($f in $args){$f=(Resolve-Path $f).Path;$s=Wait-Op ([Windows.Storage.StorageFile]::GetFileFromPathAsync($f)) ([Windows.Storage.StorageFile]);$d=Wait-Op ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($s)) ([Windows.Data.Pdf.PdfDocument]);$p=$d.GetPage(0);$o=[Windows.Data.Pdf.PdfPageRenderOptions]::new();$o.DestinationWidth=1500*$p.Size.Width/1190;$st=[Windows.Storage.Streams.InMemoryRandomAccessStream]::new();$ac.Invoke($null,@($p.RenderToStreamAsync($st,$o))).Wait();$i=[System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($st.GetInputStreamAt(0));$w=[IO.File]::Create(($f -replace 'pdf$','png'));$i.CopyTo($w);$w.Close()}

@@ -52,7 +52,7 @@ export async function toGLB(sign, art) {
 export const mm = v => Math.round(v).toLocaleString('en-US');
 const ledName = c => { const l = LEDS.find(l => l[0] === c.toUpperCase()); return l ? T(l[1]) : c.toUpperCase(); }, m2 = v => imperial ? `${(v * 10.7639).toFixed(1)} sq ft (${v.toFixed(2)} m2)` : `${v.toFixed(2)} m2 (${(v * 10.7639).toFixed(1)} sq ft)`, mlen = v => imperial ? `${(v / .3048).toFixed(1)} ft (${v.toFixed(1)} m)` : `${v.toFixed(1)} m (${(v / .3048).toFixed(1)} ft)`;
 export function specRows(s, fab, cal) {
-  const K = KINDS[s.kind], b = v => both(v / 1000), r = [[T('Type'), T(K.name)], [T('Width'), b(fab.W)], [T('Height'), b(fab.H)], [T(s.kind === 'awning' ? 'Projection' : 'Depth'), b(fab.D)], [T('Bottom above ground'), b(s.y * 1000 - fab.H / 2)], [T('Lighting'), T(LIGHTS[s.light].name)]];
+  const K = KINDS[s.kind], b = v => both(v / 1000), r = [[T('Type'), T(K.name)], [T('Width'), b(fab.W)], [T('Height'), b(fab.H)], [T(s.kind === 'awning' ? 'Projection' : 'Depth'), b(fab.D)], [T('Bottom above ground'), b((s.y + (cal.base || 0)) * 1000 - fab.H / 2)], [T('Lighting'), T(LIGHTS[s.light].name)]];
   if (usesLed(s)) r.push([T('LED'), ledName(s.lightColor)]); if (K.mounts.length > 1 || s.mount !== 'flush') r.push([T('Mounting'), T(MOUNTS[s.mount].name)]);
   if (!isBoard(s.kind) && baseZ(s) > .01 && (s.kind === 'reverse' || s.light === 'both' || s.mount === 'standoff') && s.kind !== 'neon') r.push([T('Standoff from wall'), b((s.kind === 'reverse' || s.light === 'both' ? HALO : baseZ(s)) * 1000)]);
   if (fab.raceway) r.push([T('Raceway size'), `${mm(fab.raceway[1][0] * 2)} x ${mm(fab.raceway[2][1] * 2)} x ${mm(RACEWAY({ h: 1 }).d * 1000)} mm`]); if (fab.backer) r.push([T('Backer panel'), `${mm(fab.backer[1][0] * 2)} x ${mm(fab.backer[2][1] * 2)} mm`]);
@@ -64,8 +64,30 @@ export function specRows(s, fab, cal) {
   r.push([T(s.kind === 'neon' ? 'Tube' : 'Letter color'), s.keepColor && s.content.type === 'file' ? T('Original colors') : s.color.toUpperCase()]); if (!['neon', 'awning'].includes(s.kind)) r.push([T('Return color'), s.sideColor.toUpperCase()]); if (K.trim) r.push([T('Trim cap color'), (s.trimColor || s.sideColor).toUpperCase()]); if (fab.board || fab.raceway || (fab.backer && s.kind !== 'neon')) r.push([T(s.kind === 'awning' ? 'Fabric' : 'Panel color'), s.boardColor.toUpperCase()]);
   r.push([T('Size basis'), T(cal.basis === 'known' ? 'Width entered by hand' : cal.basis === 'ground' ? 'Estimated from photo' : 'Placeholder, must measure')]); return r;
 }
-export async function toPDF({ sign, art, fab, cal, name, shot }) {
-  const W = 420, H = 297, K = 72 / 25.4, F = lang === 'ko' ? 'DoHyeon-Regular' : 'Poppins-SemiBold', c = [], n = v => +v.toFixed(3);
+// 도면 배치: 간판·낮밤 사진·사양이 종이를 가장 많이 채우는 축척과 칸 나누기를 고른다
+const SCALES = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 75, 100, 150, 200], KEEP = .76; // KEEP: 사진을 잘라도 남길 비율
+export function layoutSheet({ aw, ah, need, ratio, rows, minCol, wide = false }) { // wide: 가로로 긴 간판은 도면이 언제나 맨 위 칸 전체
+  const RH = 6, HEAD = 11, strip = c => HEAD + Math.ceil(rows / c) * RH + 2, G = 3;
+  const pics = (w, h) => { let best = null; if (w < 30 || h < 25) return null; for (const row of [true, false]) { const bw = row ? (w - G * 3) / 2 : w - G * 2, bh = row ? h - G * 2 : (h - G * 3) / 2; if (bw < 20 || bh < 18) continue; const t = Math.min(ratio / KEEP, Math.max(ratio * KEEP, bw / bh)), pw = Math.min(bw, bh * t), ph = pw / t, a = 2 * pw * ph; if (!best || a > best.a) best = { a, row, pw, ph, w: row ? pw * 2 + G * 3 : pw + G * 2, h: row ? ph + G * 2 : ph * 2 + G * 3 }; } return best; };
+  let best = null; const max = Math.max(1, Math.floor(aw / minCol));
+  const put = (S, d, p, cols, sa, cells) => { if (!p) return; const n = need(S), d2 = n[0] * n[1], score = d2 ** .5 * p.a ** .4 * (d2 + p.a + sa) ** .6; /* 도면과 사진이 함께 커야 점수가 높다 */ if (!best || score > best.score) best = { S, score, cols, p, ...cells }; };
+  const fits = SCALES.filter(S => need(S)[0] <= aw && need(S)[1] <= ah * .6), big = fits.filter(S => need(S)[0] >= aw * .72), list = wide && fits.length ? (big.length ? big : fits.slice(0, 1)) : SCALES;
+  for (const S of list) {
+    const [nw, nh] = need(S); if (nw > aw || nh > ah) continue;
+    for (let c = 1; c <= max; c++) {
+      const sh = strip(c), sw = c * minCol, sa = sw * sh;
+      { const p = pics(aw, ah - nh - sh); if (p) { const hd = ah - sh - p.h; put(S, nw, p, c, Math.min(aw, sw * 1.25) * sh, { draw: [0, ah - hd, aw, hd], spec: [0, p.h, aw, sh], pic: [0, 0, aw, p.h] }); } } // 도면 / 사양 / 사진
+      if (aw - sw > 40) {
+        if (sh <= ah - nh) { const p = pics(aw - sw, ah - nh); if (p && p.h >= sh - .01) put(S, nw, p, c, sa, { draw: [0, p.h, aw, ah - p.h], spec: [p.w, 0, aw - p.w, p.h], pic: [0, 0, p.w, p.h] }); } // 도면 / 사진 + 사양
+        if (!wide && nw <= aw - sw && sh < ah) { const p = pics(aw, ah - Math.max(nh, sh)); if (p) put(S, nw, p, c, sa, { draw: [0, p.h, aw - sw, ah - p.h], spec: [aw - sw, p.h, sw, ah - p.h], pic: [0, 0, aw, p.h] }); } // 도면 + 사양 / 사진
+      }
+      if (!wide && aw - nw >= sw && sh < ah) { const p = pics(aw - nw, ah - sh); if (p) { const rw = Math.max(sw, p.w); put(S, nw, p, c, sa, { draw: [0, 0, aw - rw, ah], spec: [aw - rw, p.h, rw, ah - p.h], pic: [aw - rw, 0, rw, p.h] }); } } // 도면 | 사양 / 사진
+    }
+  }
+  return best;
+}
+export async function toPDF({ sign, art, fab, cal, name, day, night, focus = [.5, .5] }) {
+  const tall = fab.H > fab.W, W = tall ? 297 : 420, H = tall ? 420 : 297, K = 72 / 25.4, F = lang === 'ko' ? 'DoHyeon-Regular' : 'Poppins-SemiBold', c = [], n = v => +v.toFixed(3);
   const rgb = h => { const v = new THREE.Color(h).convertLinearToSRGB(); return `${n(v.r)} ${n(v.g)} ${n(v.b)}`; };
   const path = loops => loops.map(l => l.map((p, i) => `${n(p[0])} ${n(p[1])} ${i ? 'l' : 'm'}`).join('\n') + '\nh').join('\n');
   const line = (a, b, w = .18) => c.push(`${w} w 0 0 0 RG ${n(a[0])} ${n(a[1])} m ${n(b[0])} ${n(b[1])} l S`);
@@ -73,9 +95,13 @@ export async function toPDF({ sign, art, fab, cal, name, shot }) {
   const box = (x, y, w, h, lw = .25) => c.push(`${lw} w 0 0 0 RG ${n(x)} ${n(y)} ${n(w)} ${n(h)} re S`);
   const arrow = (p, a) => { const L = 2.2, q = [[p[0], p[1]], [p[0] + L * Math.cos(a + .2), p[1] + L * Math.sin(a + .2)], [p[0] + L * Math.cos(a - .2), p[1] + L * Math.sin(a - .2)]]; c.push('0 0 0 rg ' + path([q]) + ' f'); };
   c.push(`${n(K)} 0 0 ${n(K)} 0 0 cm`); box(8, 8, W - 16, H - 16, .5);
-  const TX = 282; line([TX, 8], [TX, H - 8], .35);
-  const sideD = projection(sign) * 1000, extra = fab.backer ? Math.max(0, fab.backer[2][1] * 2 - fab.H) : 0, nice = [1, 2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100], S = nice.find(s => (fab.W + sideD * 1.6) / s < 190 && (fab.H + extra) / s < 125) ?? 100;
-  const w = fab.W / S, h = fab.H / S, d = sideD / S, cx = 8 + (TX - 8 - d - 24) / 2, cy = 168, L = cx - w / 2, R = cx + w / 2, B = cy - h / 2, T = cy + h / 2;
+  const width = async (t, size) => { const p = await textPolys(String(t), F, size, .01); if (!p.length) return 0; const b = bboxOf(p); return b[2] - b[0]; };
+  const rows = specRows(sign, fab, cal), FS = 3.6; let wide = 0; for (const [a, b] of rows) wide = Math.max(wide, await width(a, FS) + await width(b, FS)); const minCol = Math.min(W - 40, wide + 14);
+  const photos = []; for (const shot of [day, night]) { const bin = Uint8Array.from(atob(shot.split(',')[1]), q => q.charCodeAt(0)), i = await createImageBitmap(new Blob([bin], { type: 'image/jpeg' })); photos.push({ bin, w: i.width, h: i.height }); }
+  const sideD = projection(sign) * 1000, extra = fab.backer ? Math.max(0, fab.backer[2][1] * 2 - fab.H) : 0, TB = 17, OX = 8, OY = 8;
+  const need = S => [28 + (fab.W + extra) / S + 24 + Math.max(sideD / S, 6) + 8, 34 + (fab.H + extra) / S], sheet = layoutSheet({ aw: W - 16, ah: H - 16 - TB, need, ratio: photos[0].w / photos[0].h, rows: rows.length, minCol, wide: fab.W > fab.H * 1.6 });
+  const S = sheet.S, w = fab.W / S, h = fab.H / S, d = sideD / S, [dx, dy, dw, dh] = sheet.draw, [nw, nh] = need(S);
+  const L = OX + dx + (dw - nw) / 2 + 28 + extra / S / 2, R = L + w, cx = L + w / 2, B = OY + dy + (dh - nh) / 2 + 18 + extra / S / 2, T = B + h, cy = B + h / 2;
   const at = l => l.map(p => [p[0] / S + cx, p[1] / S + cy]);
   c.push('.22 w 0 0 0 RG'); if (sign.kind === 'awning') { box(L, B, w, h); line([L, B + valance(sign) * 1000 / S], [R, B + valance(sign) * 1000 / S]); } else if (fab.board) c.push(path([at(fab.board)]) + ' S'); else if (!fab.faces.length && !fab.tubes.length) box(L, B, w, h);
   const aY = sign.kind === 'awning' ? (sign.stripes ? -fab.H / 2 + valance(sign) * 500 : valance(sign) * 500) / S : 0, aS = sign.kind === 'awning' && !sign.stripes ? (sign.h - valance(sign)) / slope(sign) : 1, open = l => l.map((p, i) => `${n(p[0])} ${n(p[1])} ${i ? 'l' : 'm'}`).join('\n'); // 경사면 글자는 앞에서 보면 눌려 보인다
@@ -91,17 +117,24 @@ export async function toPDF({ sign, art, fab, cal, name, shot }) {
   else { if (fab.raceway) { const q = fab.raceway[2][1] / S; R4(sx, cy - q, RACEWAY({ h: 1 }).d * 1000 / S, q * 2); } if (fab.backer) { const q = fab.backer[2][1] / S; sign.kind === 'neon' ? R4(sx + 30 / S, cy - q, 8 / S, q * 2) : R4(sx, cy - q, BACKER_D * 1000 / S, q * 2); } if (sign.kind === 'neon') R4(sx + 38 / S, B, 16 / S, h); else R4(sx + zb, B, fab.D / S, h); if (sign.kind === 'reverse' || sign.mount === 'standoff') for (const q of [.25, .75]) line([sx, B + h * q], [sx + (sign.kind === 'neon' ? 30 / S : zb), B + h * q], .4); }
   const tY = T + 2 + Math.max(0, extra / S / 2); line([sx, tY], [sx, tY + 6]); line([sx + d, tY], [sx + d, tY + 6]); await text(sx + d / 2, tY + 7.5, 4, mm(sideD), .5);
   await text(cx, tY + 7.5, 5, T_('FRONT'), .5); await text(sx + d / 2, low - 9, 4, T_('SIDE'), .5);
-  await text(14, H - 20, 8, name || T_('Sign')); await text(TX - 6, H - 19, 4.5, T_('Scale 1:{0} (A3) / mm', S), 1);
-  let y = H - 20; await text(TX + 6, y, 6, T_('SPECIFICATIONS')); y -= 9;
-  for (const [a, b] of specRows(sign, fab, cal)) { await text(TX + 6, y, 3.8, a, 0, '.35 .35 .35'); await text(W - 14, y, 3.8, b, 1); y -= 2.3; line([TX + 6, y], [W - 14, y], .08); y -= 4.7; }
-  await text(TX + 6, 20, 3.1, T_(cal.basis === 'known' ? 'Based on the entered width. Verify on site before fabrication.' : 'Calculated from a photo. Verify on site before fabrication.')); await text(TX + 6, 14, 3.1, `${new Date().toLocaleDateString('en-CA')} / SignJubo`, 0, '.35 .35 .35');
-  let img = null;
-  if (shot) { const bin = Uint8Array.from(atob(shot.split(',')[1]), q => q.charCodeAt(0)), i = await createImageBitmap(new Blob([bin], { type: 'image/jpeg' })); img = { bin, w: i.width, h: i.height }; const ih = 58, iw = Math.min(120, ih * i.width / i.height), jh = iw * i.height / i.width; c.push(`q ${n(iw)} 0 0 ${n(jh)} 14 14 cm /I Do Q`); await text(14 + iw + 4, 16, 4, T_('On site')); }
+  // 제목 줄
+  const ty = H - 8 - TB, right = T_('Scale 1:{0} (A3) / mm', S), note = `${T_(cal.basis === 'known' ? 'Based on the entered width. Verify on site before fabrication.' : 'Calculated from a photo. Verify on site before fabrication.')}  ${new Date().toLocaleDateString('en-CA')} / SignJubo`, room = W - 28 - 8 - Math.max(await width(right, 4.5), await width(note, 2.9)), title = name || T_('Sign');
+  line([8, ty], [W - 8, ty], .35); await text(14, ty + 5.2, Math.min(8, 8 * room / Math.max(1, await width(title, 8))), title); await text(W - 14, ty + 9.6, 4.5, right, 1); await text(W - 14, ty + 3.6, 2.9, note, 1, '.35 .35 .35');
+  // 칸 경계
+  for (const [x, y, a, b] of [sheet.draw, sheet.spec, sheet.pic]) box(OX + x, OY + y, a, b, .35);
+  // 사양: 칸 높이에 맞춰 줄 간격을 벌린다
+  { const [x, y, a, b] = sheet.spec, cols = Math.max(1, Math.min(rows.length, Math.max(sheet.cols, Math.floor(a / minCol)))), per = Math.ceil(rows.length / cols), rh = Math.min(15, (b - 13) / per), cw = (a - 6) / cols, fs = Math.min(5, rh * .58, FS * (cw - 12) / wide), top = OY + y + b;
+    await text(OX + x + 6, top - 8, 5, T_('SPECIFICATIONS'));
+    for (const [i, [k, v]] of rows.entries()) { const c0 = OX + x + 6 + Math.floor(i / per) * cw, c1 = c0 + cw - 6, yy = top - 11 - (i % per + 1) * rh; await text(c0, yy + rh * .34, fs, k, 0, '.35 .35 .35'); await text(c1, yy + rh * .34, fs, v, 1); line([c0, yy], [c1, yy], .08); } }
+  // 현장 합성 사진 낮·밤: 간판이 보이는 쪽을 남기고 칸에 맞춰 자른다
+  { const { p, pic: [x, y, a, b] } = sheet, x0 = OX + x + (a - p.w) / 2 + 3, y0 = OY + y + (b - p.h) / 2 + 3;
+    for (const [i, q] of photos.entries()) { const px = p.row ? x0 + i * (p.pw + 3) : x0, py = p.row ? y0 : y0 + (1 - i) * (p.ph + 3), k = Math.max(p.pw / q.w, p.ph / q.h), iw = q.w * k, ih = q.h * k, ix = Math.min(0, Math.max(p.pw - iw, p.pw / 2 - focus[0] * iw)), iy = Math.min(0, Math.max(p.ph - ih, p.ph / 2 - (1 - focus[1]) * ih));
+      c.push(`q ${n(px)} ${n(py)} ${n(p.pw)} ${n(p.ph)} re W n ${n(iw)} 0 0 ${n(ih)} ${n(px + ix)} ${n(py + iy)} cm /I${i} Do Q`); const t = `${T_('On site')} / ${T_(i ? 'Night' : 'Day')}`, tw = await width(t, 3.6); c.push(`1 1 1 rg ${n(px)} ${n(py)} ${n(tw + 6)} 7 re f`); await text(px + 3, py + 2.2, 3.6, t); } }
   const parts = [], off = []; let len = 0; const put = v => { const b = typeof v === 'string' ? enc.encode(v) : v; parts.push(b); len += b.length; }, obj = (i, ...v) => { off[i] = len; put(`${i} 0 obj\n`); v.forEach(put); put('\nendobj\n'); };
   put('%PDF-1.4\n'); obj(1, '<</Type/Catalog/Pages 2 0 R>>'); obj(2, '<</Type/Pages/Kids[3 0 R]/Count 1>>');
-  obj(3, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${n(W * K)} ${n(H * K)}]/Contents 4 0 R/Resources<<${img ? '/XObject<</I 5 0 R>>' : ''}>>>>`);
+  obj(3, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${n(W * K)} ${n(H * K)}]/Contents 4 0 R/Resources<</XObject<</I0 5 0 R/I1 6 0 R>>>>>>`);
   const body = enc.encode(c.join('\n')); obj(4, `<</Length ${body.length}>>\nstream\n`, body, '\nendstream');
-  if (img) obj(5, `<</Type/XObject/Subtype/Image/Width ${img.w}/Height ${img.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${img.bin.length}>>\nstream\n`, img.bin, '\nendstream');
+  for (const [i, img] of photos.entries()) obj(5 + i, `<</Type/XObject/Subtype/Image/Width ${img.w}/Height ${img.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${img.bin.length}>>\nstream\n`, img.bin, '\nendstream');
   const x = len, N = off.length; put(`xref\n0 ${N}\n0000000000 65535 f \n` + off.slice(1).map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<</Size ${N}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
   return concat(parts);
 }

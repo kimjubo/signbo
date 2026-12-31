@@ -30,3 +30,10 @@ for(const [yaw,pitch,roll,D] of [[0,3,0,8],[25,5,0,8],[-35,4,1,9],[15,-2,-1.5,7]
     if(known&&Math.abs(err)>5)bad++;
   }}
 assert.equal(bad,0,'센서 있는데 오차 5% 초과'); console.log('OK');
+// 간판 추천은 언제나 사용자가 잡은 벽 안이어야 한다: 큰 벽, 낮은 벽, 위층의 좁은 띠 (위쪽은 하늘처럼 비어 있다)
+{ const g=new Float32Array(w*h).fill(200), cal={f,cx:w/2,cy:h/2,...G.basisFromUp(G.upFromTilt(6*D2R,0),0)}, t={...cal,D:12,h:1.5};
+  for(const [x0,x1,y0,y1] of [[-3,3,0,4],[-3,3,0,2.6],[-2,2,0,1.2],[-2.6,2.6,5,5.8],[-2.6,2.6,4,7],[-1,1,3,3.3]]) for(const knownW of [null,x1-x0]) for(const [kind,asp] of [['letters',8.7],['board',4],['board',0],['letters',1]]){
+    const q=[[x0,y1],[x1,y1],[x1,y0],[x0,y0]].map(p=>G.worldToPixel(t,...p)), s=G.solveScale(cal,q,{knownW}), r=G.recommend(s,g,w,h,kind,asp), W=s.wall;
+    assert(r.y-r.h/2>=-.011&&r.y+r.h/2<=W.y1+.011&&r.x-r.w/2>=W.x0-.011&&r.x+r.w/2<=W.x1+.011,`간판이 벽 밖: 벽 ${[x0,x1,y0,y1]} ${kind} ${asp} → ${[r.x,r.y,r.w,r.h].map(v=>v.toFixed(2))} / ${W.y1.toFixed(2)}`);
+    if(knownW&&y0>=3)assert(Math.abs(s.base-y0)<.05,'땅 위 높이'); } }
+console.log('벽 안 배치 OK');
