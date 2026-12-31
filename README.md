@@ -1,4 +1,4 @@
-# SignJubo
+# SignBo
 
 Take a photo of a building, see a real 3D sign on it at real size, and get the files a sign shop needs.
 
@@ -15,9 +15,9 @@ Take a photo of a building, see a real 3D sign on it at real size, and get the f
 - Shop files: PDF drawing, DXF, SVG, GLB, a spec sheet (CSV) and a preview image.
 - Your photos stay on your device. There is no server.
 
-SignJubo does not contact a sign shop for you. You download the files and send them yourself.
+SignBo does not contact a sign shop for you. You download the files and send them yourself.
 
-Sizes come from a photo, so they are estimates. **Measure on site before anything is built, and check your local sign code.** SignJubo does not check local rules.
+Sizes come from a photo, so they are estimates. **Measure on site before anything is built, and check your local sign code.** SignBo does not check local rules.
 
 ## Run it yourself
 
@@ -36,4 +36,4 @@ The web version and the Android app share the same code in `app/src/main/assets`
 - How-it-works pictures made with Adobe Firefly and edited afterwards
 - [three.js](https://threejs.org) (MIT), [opentype.js](https://opentype.js.org) (MIT), [Phosphor Icons](https://phosphoricons.com) (MIT), fonts under the SIL Open Font License. License texts sit next to the files.
 
-The SignJubo code itself has no open-source license yet, so all rights are reserved.
+The SignBo code itself has no open-source license yet, so all rights are reserved.

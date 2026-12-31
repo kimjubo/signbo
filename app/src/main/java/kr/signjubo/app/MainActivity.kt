@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { recreate(); return true }
         }
         web.webChromeClient = object : WebChromeClient() {
-            override fun onConsoleMessage(m: ConsoleMessage): Boolean { Log.println(if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.ERROR else Log.INFO, "SignJubo", "${m.message()} (${m.sourceId()}:${m.lineNumber()})"); return true }
+            override fun onConsoleMessage(m: ConsoleMessage): Boolean { Log.println(if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.ERROR else Log.INFO, "SignBo", "${m.message()} (${m.sourceId()}:${m.lineNumber()})"); return true }
         }
         WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
         web.addJavascriptInterface(Bridge(), "Native")
@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun background(f: () -> Unit) { thread { try { f() } catch (e: Throwable) { Log.e("SignJubo", "작업 실패", e); call("message", JSONObject.quote(Words.of(this, "This file won't open. Try another one.", "파일을 열지 못했어요. 다른 파일로 해보세요."))) } } }
+    private fun background(f: () -> Unit) { thread { try { f() } catch (e: Throwable) { Log.e("SignBo", "작업 실패", e); call("message", JSONObject.quote(Words.of(this, "This file won't open. Try another one.", "파일을 열지 못했어요. 다른 파일로 해보세요."))) } } }
     private fun call(fn: String, arg: String) = runOnUiThread { web.evaluateJavascript("window.onNative.$fn($arg)", null) }
 
     private fun displayName(u: Uri) = contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "logo"

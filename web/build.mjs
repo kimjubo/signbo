@@ -4,8 +4,8 @@ import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node
 const here = path.dirname(fileURLToPath(import.meta.url)), src = path.join(here, '../app/src/main/assets'), out = path.join(here, 'dist'), url = (process.argv[2] || '').replace(/\/$/, '');
 fs.rmSync(out, { recursive: true, force: true }); fs.cpSync(src, out, { recursive: true }); fs.cpSync(path.join(here, 'extra'), out, { recursive: true });
 const list = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? list(path.join(d, e.name)) : [path.relative(out, path.join(d, e.name)).replace(/\\/g, '/')]);
-const desc = 'Take a photo of your building and see a real 3D sign on it, sized from the photo. Get DXF, PDF and 3D files for your sign shop. Free.', title = 'SignJubo: see your sign on your building';
-let h = fs.readFileSync(path.join(out, 'index.html'), 'utf8').replace('<title>SignJubo</title>', `<title>${title}</title>`).replace('<!--web-->', `<meta name="description" content="${desc}">
+const desc = 'Take a photo of your building and see a real 3D sign on it, sized from the photo. Get DXF, PDF and 3D files for your sign shop. Free.', title = 'SignBo: see your sign on your building';
+let h = fs.readFileSync(path.join(out, 'index.html'), 'utf8').replace('<title>SignBo</title>', `<title>${title}</title>`).replace('<!--web-->', `<meta name="description" content="${desc}">
 <meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}">
 <meta property="og:image" content="${url ? url + '/' : ''}og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">${url ? `\n<meta property="og:url" content="${url}/"><link rel="canonical" href="${url}/">` : ''}
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#ffffff">`)

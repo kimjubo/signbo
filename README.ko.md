@@ -1,4 +1,4 @@
-# SignJubo
+# SignBo
 건물 사진에 실제 치수의 3D 간판을 얹고, 업체용 제작 파일(PDF·DXF·SVG·GLB·CSV)을 만든다. 안드로이드 앱과 웹이 같은 화면 코드를 쓴다. 기본은 영어, 설정에서 한국어.
 
 - `app/src/main/assets/js/geom.js` 사진 → 벽 평면·치수·간판 자리 추천

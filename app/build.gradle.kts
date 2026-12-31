@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "kr.signjubo.app"
     compileSdk = 35
-    defaultConfig { applicationId = "kr.signjubo.app"; minSdk = 26; targetSdk = 35; versionCode = 7; versionName = "2.2.2"
+    defaultConfig { applicationId = "kr.signjubo.app"; minSdk = 26; targetSdk = 35; versionCode = 8; versionName = "2.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") /* 시험 배포용. 스토어에 올릴 땐 내 서명 키로 바꾼다 */ } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

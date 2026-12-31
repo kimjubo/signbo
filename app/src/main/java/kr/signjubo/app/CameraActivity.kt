@@ -84,7 +84,7 @@ class CameraActivity : ComponentActivity(), SensorEventListener {
                 if (f != null && size != null && size.width > 0) { val used = size.width * (if (act != null && px != null && px.width > 0) act.width().toDouble() / px.width else 1.0); (f / used).let { if (it in 0.3..4.0) fRatio = it } }
                 level.fRatio = if (fRatio > 0) fRatio else .78
                 capture = cap; shutter.isEnabled = true
-            } catch (e: Exception) { android.util.Log.e("SignJubo", "camera", e); Toast.makeText(this, Words.of(this, "The camera didn't open.", "카메라를 열지 못했어요."), Toast.LENGTH_LONG).show(); finish() }
+            } catch (e: Exception) { android.util.Log.e("SignBo", "camera", e); Toast.makeText(this, Words.of(this, "The camera didn't open.", "카메라를 열지 못했어요."), Toast.LENGTH_LONG).show(); finish() }
         }, ContextCompat.getMainExecutor(this))
     }
 

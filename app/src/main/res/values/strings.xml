@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">SignJubo</string>
+    <string name="app_name">SignBo</string>
     <string name="save">Save to phone</string>
     <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">#16191B</item>
