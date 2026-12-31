@@ -39,17 +39,55 @@ export const bboxOf = polys => { let a = [1e9, 1e9, -1e9, -1e9]; for (const p of
 const move = (polys, dx, dy, s = 1) => polys.map(p => ({ ...p, outer: p.outer.map(([x, y]) => [x * s + dx, y * s + dy]), holes: p.holes.map(h => h.map(([x, y]) => [x * s + dx, y * s + dy])) }));
 const asSvg = d => `<svg xmlns="http://www.w3.org/2000/svg"><path d="${d}"/></svg>`;
 
+// 네모난 점으로 된 글꼴(Press Start 2P)은 SVG 해석기가 구멍을 잘못 고른다. 고리가 도는 방향으로 바깥과 구멍을 구별한다
+function glyphPolys(d, seg = 8) {
+  const sgn = l => { let a = 0; for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += l[j][0] * l[i][1] - l[i][0] * l[j][1]; return a / 2; };
+  const inside = (x, y, l) => { let r = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) if ((l[i][1] > y) !== (l[j][1] > y) && x < (l[j][0] - l[i][0]) * (y - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) r = !r; return r; };
+  const loops = loader.parse(asSvg(d)).paths.flatMap(p => p.subPaths).map(q => clean(q.getPoints(seg))).filter(l => l.length > 2).map(l => ({ l, a: sgn(l) })).filter(o => Math.abs(o.a) > 1e-6).sort((p, q) => Math.abs(q.a) - Math.abs(p.a));
+  const out = [], up = loops[0]?.a > 0;
+  for (const o of loops.filter(o => o.a > 0 === up)) out.push({ outer: o.l, holes: [], color: '#000000' });
+  for (const { l } of loops.filter(o => o.a > 0 !== up)) { // 가장 작은 바깥 고리에 구멍을 붙인다
+    const pts = l.map((p, i) => { const q = l[(i + 1) % l.length]; return [p[0] * .53 + q[0] * .47, p[1] * .53 + q[1] * .47]; }), t = out.findLast(o => pts.filter(p => inside(p[0], p[1], o.outer)).length > pts.length / 2); if (t) t.holes.push(l);
+  }
+  return out;
+}
+// 고른 글꼴에 없는 글자는 느낌이 비슷한 글꼴로 그 부분만 바꾼다. [한글용, 그 밖의 글자용]
+const SUB = { Bold: ['BlackHanSans-Regular', 'ArchivoBlack-Regular'], Round: ['Jua-Regular', 'TitanOne-Regular'], Script: ['NanumPenScript-Regular', 'Lobster-Regular'], Serif: ['SongMyung-Regular', 'DMSerifDisplay-Regular'], Display: ['DoHyeon-Regular', 'AlfaSlabOne-Regular'], Korean: ['BlackHanSans-Regular', 'Poppins-Bold'] };
+export const subFonts = id => [...SUB[FONTS.find(q => q.id === id)?.cat || 'Bold']];
+const HAN = /[\u1100-\u11ff\u3131-\u318e\uac00-\ud7a3]/, PLAIN = { '\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u2013': '-', '\u2014': '-', '\u2026': '...', '\u00a0': ' ' };
+const has = (f, str) => [...str].every(ch => !ch.trim() || f.charToGlyphIndex(ch) > 0);
+async function fontRuns(str, fontId) {
+  const f = await loadFont(fontId), runs = [];
+  str = [...str.normalize('NFC')].map(ch => PLAIN[ch] && !f.charToGlyphIndex(ch) ? PLAIN[ch] : ch).join('');
+  if (!FONTS.some(q => q.id === fontId)) return [{ id: has(f, str) ? fontId : '', text: str }]; // 도면 설명 글꼴은 한 줄을 한 글꼴로
+  const bits = str.match(/\s+|[\u1100-\u11ff\u3131-\u318e\uac00-\ud7a3]+|[^\s\u1100-\u11ff\u3131-\u318e\uac00-\ud7a3]+/g) || [];
+  for (const t of bits) {
+    let id = fontId;
+    if (t.trim() && !has(f, t)) { id = ''; for (const q of HAN.test(t) ? subFonts(fontId).slice(0, 1) : subFonts(fontId).slice(1)) try { if (has(await loadFont(q), t)) id = q; } catch { /* 못 받으면 기기 글꼴 */ } }
+    const l = runs.at(-1), gap = !t.trim();
+    if (l && (gap || l.id === id)) l.text += t; else runs.push({ id, text: t }); // 같은 글꼴은 띄어쓰기까지 한 덩어리
+  }
+  return runs;
+}
 export async function textPolys(str, fontId, size = 100, track = 0, info = null) {
+  let x = 0; const out = [];
+  for (const { id, text } of await fontRuns(str, fontId)) {
+    const k = id === 'NanumPenScript-Regular' && id !== fontId ? 1.45 : 1, r = id ? await glyphRun(text, id, size * k, track) : devicePolys(text, size); // 나눔펜은 원래 작게 그려져 있어 키운다
+    if (!id && info) info.fallback = true;
+    out.push(...move(r.polys, x, 0)); x += r.width;
+  }
+  return out;
+}
+async function glyphRun(str, fontId, size, track) {
   const f = await loadFont(fontId), script = FONTS.find(q => q.id === fontId)?.script; let x = 0, prev = null; const out = [];
-  if ([...str].some(ch => ch.trim() && f.charToGlyphIndex(ch) === 0)) { if (info) info.fallback = true; return devicePolys(str, size); }
   for (const ch of str) {
     const g = f.charToGlyph(ch); if (g.unitsPerEm === undefined) g.unitsPerEm = f.unitsPerEm;
     if (prev) { let k = 0; try { k = f.getKerningValue(prev, g) || 0; } catch { /* 커닝 표가 없는 글꼴 */ } x += k / f.unitsPerEm * size; }
     const d = g.getPath(0, 0, size).toPathData(3);
-    if (d && ch.trim()) out.push(...move(pathsToPolys(asSvg(d), 8), x, 0));
+    if (d && ch.trim()) out.push(...move(fontId === 'PressStart2P-Regular' ? glyphPolys(d) : pathsToPolys(asSvg(d), 8), x, 0));
     x += (g.advanceWidth || f.unitsPerEm / 2) / f.unitsPerEm * size + (script ? 0 : track * size); prev = g;
   }
-  return script && out.length > 1 ? weld(out) : out;
+  return { polys: script && out.length > 1 ? weld(out) : out, width: x };
 }
 // 이어 쓰는 글씨는 획이 겹친다. 재단할 수 있게 한 덩어리로 합친다
 function weld(polys) {
@@ -62,7 +100,7 @@ function weld(polys) {
 function devicePolys(str, size) {
   const px = 360, cv = document.createElement('canvas'); let c = cv.getContext('2d'); const font = `800 ${px}px system-ui, sans-serif`; c.font = font; const mw = Math.ceil(c.measureText(str).width), q = Math.min(1, 3600 / mw);
   cv.width = Math.ceil(mw * q) + 80; cv.height = Math.ceil(px * 1.9 * q) + 20; c = cv.getContext('2d', { willReadFrequently: true }); c.font = font; c.setTransform(q, 0, 0, q, 40, 10); c.fillText(str, 0, px * 1.35);
-  const t = traceMask(c.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, true, .35); if (!t) return []; const k = size / px / q; return move(t.map(p => ({ ...p, color: '#000000' })), 0, -(cv.height - 10 - px * 1.35 * q) * k, k);
+  const t = traceMask(c.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, true, .35); const k = size / px / q; return { polys: t ? move(t.map(p => ({ ...p, color: '#000000' })), -40 * k, -(cv.height - 10 - px * 1.35 * q) * k, k) : [], width: mw * size / px };
 }
 
 async function textArt(c) {
