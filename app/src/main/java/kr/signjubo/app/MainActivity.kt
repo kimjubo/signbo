@@ -81,9 +81,29 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun pickLogo() = runOnUiThread { logo.launch(arrayOf("image/*", "application/pdf", "application/postscript", "application/illustrator", "application/octet-stream")) }
         @JavascriptInterface fun ready() {}
         @JavascriptInterface fun setLang(l: String) = Words.set(this@MainActivity, l)
+        /** 폰에 저장: 저장할 곳을 고르는 창을 바로 연다 */
+        @JavascriptInterface fun save(name: String, mime: String, data: String) = background {
+            val f = put(name, data)
+            runOnUiThread { startActivity(Intent(this@MainActivity, SaveActivity::class.java).putExtra("path", f.path).putExtra("mime", mime)) }
+        }
+        /** 메일 앱만 골라 파일을 첨부한 새 메일을 연다. 보내는 건 사용자가 한다 */
+        @JavascriptInterface fun mail(name: String, mime: String, data: String, subject: String, body: String) = background {
+            val f = put(name, data); val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f)
+            val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, subject).putExtra(Intent.EXTRA_TEXT, body).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = android.content.ClipData.newRawUri(name, uri)
+            // mailto 를 받는 앱 = 메일 앱. selector 방식은 최신 안드로이드가 막아서 직접 고른다
+            @Suppress("DEPRECATION") val mailers = packageManager.queryIntentActivities(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")), 0).map { it.activityInfo.packageName }.toSet()
+            val (ok, rest) = packageManager.queryIntentActivities(send, 0).map { it.activityInfo }.partition { it.packageName in mailers }
+            val one = ok.map { it.packageName }.distinct().singleOrNull()
+            runOnUiThread { when {
+                ok.isEmpty() -> call("message", JSONObject.quote(Words.of(this@MainActivity, "No email app on this phone. Download the files instead.", "폰에 메일 앱이 없어요. 파일 받기를 써 주세요.")))
+                one != null -> startActivity(send.setPackage(one))
+                else -> startActivity(Intent.createChooser(send, subject).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, rest.map { android.content.ComponentName(it.packageName, it.name) }.toTypedArray()))
+            } }
+        }
+        private fun put(name: String, data: String) = File(File(cacheDir, "share").apply { mkdirs() }, name.replace(Regex("[\\\\/:*?\"<>|]"), "_")).apply { writeBytes(Base64.decode(data, Base64.DEFAULT)) }
         @JavascriptInterface fun share(name: String, mime: String, data: String, title: String) = background {
-            val f = File(File(cacheDir, "share").apply { mkdirs() }, name.replace(Regex("[\\\\/:*?\"<>|]"), "_"))
-            f.writeBytes(Base64.decode(data, Base64.DEFAULT))
+            val f = put(name, data)
             val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f)
             val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             send.clipData = android.content.ClipData.newRawUri(name, uri)

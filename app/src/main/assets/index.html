@@ -50,6 +50,14 @@
   <header class="bar"><button class="ico" data-act="guideback" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 data-t>Sign guide</h2></header>
   <div class="scroll" id="guidebody"></div>
 </main>
+<dialog id="send" aria-labelledby="sendh">
+  <header><h2 id="sendh" data-t>Your files are ready</h2><button class="ico" data-act="sendclose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div class="how" id="sendpick">
+    <button data-act="save"><img src="sample/send-save.jpg" alt="" width="760" height="590"><p><b><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></b><span data-t>Download the files</span></p></button>
+    <button data-act="mail"><img src="sample/send-mail.jpg" alt="" width="760" height="590"><p><b><svg viewBox="0 0 24 24"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.500-8.500a3.300 3.300 0 0 1 4.700 4.700L9.800 17a1.700 1.700 0 0 1-2.400-2.400l7.600-7.600"/></svg></b><span data-t>Attach to an email</span></p></button>
+  </div>
+  <div id="sendmail" hidden></div>
+</dialog>
 <div id="busy" hidden><div class="spin"></div><p></p></div>
 <div id="toast" role="status"></div>
 <script type="module" src="js/app.js"></script>
