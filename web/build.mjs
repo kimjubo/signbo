@@ -10,6 +10,7 @@ let h = fs.readFileSync(path.join(out, 'index.html'), 'utf8').replace('<title>Si
 <meta property="og:image" content="${url ? url + '/' : ''}og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">${url ? `\n<meta property="og:url" content="${url}/"><link rel="canonical" href="${url}/">` : ''}
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#ffffff">`)
   .replace(/script-src 'self'/, "$& https://accounts.google.com/gsi/client").replace(/style-src 'self'/, "$& https://accounts.google.com/gsi/style").replace(/connect-src 'self'/, "$& https://accounts.google.com/gsi/ https://gmail.googleapis.com").replace(/default-src/, "frame-src https://accounts.google.com/gsi/; $&") // 구글 로그인은 웹에서만
+  .replace('data-t>Sign guide</button>', `$&<a class="link" href="privacy.html" data-t>Privacy</a>`) // 첫 화면 개인정보 링크(구글 확인에 필요)
   .replace('</body>', `<script>if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>\n</body>`);
 fs.writeFileSync(path.join(out, 'index.html'), h);
 const files = list(out).filter(f => f !== 'sw.js'), hash = crypto.createHash('sha1'); for (const f of files) hash.update(f).update(fs.readFileSync(path.join(out, f)));
